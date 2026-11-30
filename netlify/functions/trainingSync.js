@@ -34,6 +34,8 @@ import { createJsonResponder, cacheControl } from "./_shared/http.js";
 import { getEnv } from "./_shared/env.js";
 import { openStravaClient } from "./_shared/strava.js";
 import { getOuraAccessToken, ouraCollection } from "./_shared/oura.js";
+import { fetchPlaysAfter } from "./_shared/spotify.js";
+import { musicEntry, pruneMusic } from "./_shared/training/music.js";
 import {
 	SHAPE_VERSION,
 	collectBestEfforts,
@@ -60,6 +62,7 @@ import {
 	ATHLETE_KEY,
 	CURSOR_KEY,
 	INDEX_KEY,
+	MUSIC_KEY,
 	PUBLIC_KEY,
 	RECOVERY_KEY,
 	RUNNA_PLAN_KEY,
@@ -355,11 +358,35 @@ async function refreshNotes(records, strava, today, deadline) {
 }
 
 /**
+ * The songs for an activity being captioned: the stored entry when there is
+ * one, otherwise one read of Spotify's recently-played list, kept in `music`.
+ *
+ * An empty list is kept too, so an activity with no music doesn't ask again
+ * on a later refresh. Spotify not being configured is no music, not an entry.
+ *
+ * @param {Record<string, object>} music music.json, mutated.
+ * @returns {(record: object, detail: object) => Promise<object|null>}
+ */
+function musicReader(music) {
+	return async (record, detail) => {
+		const key = String(record.id);
+		if (music[key]) return music[key];
+		const startMs = Date.parse(detail?.start_date || "");
+		if (!Number.isFinite(startMs)) return null;
+		const items = await fetchPlaysAfter(startMs);
+		if (items === null) return null;
+		const entry = musicEntry(items, detail);
+		if (entry) music[key] = entry;
+		return entry;
+	};
+}
+
+/**
  * Caption the newest runs and rides that have numbers and no caption yet.
  * Runs go first: they're what the quota guard was sized around, and a ride
  * left for the next tick loses nothing.
  */
-async function caption(merged, plan, today, strava, deadline) {
+async function caption(merged, plan, today, strava, deadline, music) {
 	const io = {
 		records: merged,
 		today,
@@ -372,6 +399,8 @@ async function caption(merged, plan, today, strava, deadline) {
 		// The description, and a new title when the run still has Strava's
 		// default one. One PUT either way.
 		putActivity: (id, fields) => strava.put(`/activities/${id}`, fields),
+		// Spotify, not Strava: no share of the Strava quota.
+		getMusic: musicReader(music),
 	};
 
 	const runs = merged.filter(isRunActivity);
@@ -611,13 +640,17 @@ export default async function handler(req) {
 	// The one write. A new run or ride that has numbers gets a fenced block on its
 	// Strava description; a later pass sees the stamp (or the fence) and
 	// leaves it.
+	const music = settled.caption ? await readJson(store, MUSIC_KEY, {}) : null;
+	const musicBefore = music ? JSON.stringify(music) : null;
 	const captions = settled.caption
-		? await caption(merged, plan, today, strava, deadline)
+		? await caption(merged, plan, today, strava, deadline, music)
 		: { captioned: 0, bySport: { run: 0, ride: 0 }, urlRejected: false };
+	const musicChanged = music && JSON.stringify(music) !== musicBefore;
 
 	await Promise.all([
 		writeJson(store, INDEX_KEY, merged),
 		zones ? writeJson(store, ATHLETE_KEY, zones) : Promise.resolve(),
+		musicChanged ? writeJson(store, MUSIC_KEY, pruneMusic(music)) : Promise.resolve(),
 		// The cooldown is read now, not earlier, so a 429 during the sweep or a
 		// caption still sticks across a cold start.
 		writeJson(store, CURSOR_KEY, { ...settled.cursor, rateLimitedUntil: strava.cooldownUntil() }),
