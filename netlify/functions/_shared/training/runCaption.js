@@ -25,6 +25,7 @@ import { matchRunsToPlan, plannedKm, plannedWeek } from "./plan.js";
 import { describeRun, retitle, shapeLaps } from "./runDescription.js";
 import { isRunActivity } from "./shape.js";
 import { hrZoneFloors } from "./zones.js";
+import { musicLines } from "./music.js";
 import {
 	captionRecent,
 	clock,
@@ -190,7 +191,10 @@ export function runCaptionWriter({
 		//    1 km auto-laps.
 		// 5: jogged rests count as rest, so the warm-up and cool-down are no
 		//    longer read as reps.
-		version: 5,
+		// 6: the songs that played during the run, and the one under the
+		//    fastest kilometre. Only runs still in Spotify's last 50 plays
+		//    find any.
+		version: 6,
 		refreshLast: 5,
 		titleFor(record, detail) {
 			const { title, planName } = describeRun(record, {
@@ -200,7 +204,7 @@ export function runCaptionWriter({
 			});
 			return retitle(detail?.name ?? record.name, title, [record.titledAs, planName].filter(Boolean));
 		},
-		linesFor(record, detail) {
+		linesFor(record, detail, { music = null } = {}) {
 			const { summary } = describeRun(record, { match: matchFor(record), laps: shapeLaps(detail?.laps), runs: allRuns });
 			const date = toDayKey(record.startDateLocal);
 			const form = formAt(series, date);
@@ -219,6 +223,8 @@ export function runCaptionWriter({
 				predictedSec: predicted?.predictedSec ?? null,
 				sessionDeltaSec: sessionDeltaSec(efforts, date, raceDistanceM, allRuns),
 			});
+			const songs = musicLines(music, { splits: detail?.splits_metric });
+			if (songs.length) lines.push("", ...songs);
 			// A blank line keeps the sentence apart from the figures under it.
 			return summary ? [summary, "", ...lines] : lines;
 		},

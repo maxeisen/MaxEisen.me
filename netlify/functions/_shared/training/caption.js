@@ -18,9 +18,11 @@
 //     attribution:      line with the page's URL
 //     plainAttribution: the same without a URL, for when Strava rejects one
 //     isEligible(r):    whether a stored record is this writer's to caption
-//     linesFor(r, d):   the caption's lines; [] leaves the record alone. `d`
+//     linesFor(r, d, x): the caption's lines; [] leaves the record alone. `d`
 //                       is the detailed activity read from Strava, or
-//                       undefined for the cheap check before that read.
+//                       undefined for the cheap check before that read. `x`
+//                       is `{ music }`: the songs that played during it (see
+//                       music.js), or null.
 //     titleFor(r, d):   optional. A new title for the activity, or null to
 //                       leave the title alone.
 //     version:          optional, default 1. Stamped on each record captioned
@@ -343,6 +345,17 @@ async function writeCaption(writer, record, description, lines, title, putActivi
 	}
 }
 
+// The songs for a caption, or null. A failure is a caption without music.
+async function readMusic(getMusic, writer, record, detail) {
+	if (!getMusic) return null;
+	try {
+		return await getMusic(record, detail);
+	} catch (err) {
+		console.error(`Failed to read music for ${writer.sport} ${record.id}`, err);
+		return null;
+	}
+}
+
 /**
  * Caption the writer's recent activities that don't have a stamp yet.
  *
@@ -358,12 +371,15 @@ async function writeCaption(writer, record, description, lines, title, putActivi
  * @param {(id: string|number) => Promise<object>} input.getActivity the
  *   detailed activity: description, name, laps.
  * @param {(id: string|number, fields: {description: string, name?: string}) => Promise<void>} input.putActivity
+ * @param {(record: object, detail: object) => Promise<object|null>} [input.getMusic]
+ *   the songs that played during the activity. Optional, and never allowed
+ *   to stop a caption: a failure is a caption without music.
  * @param {number} [input.deadline] epoch ms.
  * @returns {Promise<{captioned: number, urlRejected: boolean}>}
  */
 export async function captionRecent(
 	writer,
-	{ records = [], today, getActivity, putActivity, deadline = Infinity } = {},
+	{ records = [], today, getActivity, putActivity, getMusic = null, deadline = Infinity } = {},
 ) {
 	const targets = captionTargets(writer, records, today);
 	let captioned = 0;
@@ -403,7 +419,8 @@ export async function captionRecent(
 			continue;
 		}
 
-		const lines = writer.linesFor(record, detail);
+		const music = await readMusic(getMusic, writer, record, detail);
+		const lines = writer.linesFor(record, detail, { music });
 		const title = writer.titleFor?.(record, detail) ?? null;
 		const outcome = await writeCaption(writer, record, description, lines, title, putActivity);
 		if (outcome.urlRejected) urlRejected = true;

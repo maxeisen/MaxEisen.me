@@ -1,50 +1,10 @@
-import { getEnv } from "./_shared/env.js";
+import { getSpotifyAccessToken as getAccessToken } from "./_shared/spotify.js";
 import { createJsonResponder, cacheControl } from "./_shared/http.js";
 
 // Browser always revalidates (hard-refresh == normal load); Netlify's edge
 // caches for 5s to dedupe concurrent polls (multiple tabs/devices/reloads) so
 // we don't fan out to Spotify 6+ times/minute per viewer, staleness ≤ 5s.
 const jsonResponse = createJsonResponder(cacheControl.edgeBurst(5));
-
-// Module-scoped cache. Netlify reuses warm function instances, so this saves
-// token refresh round-trips when the function is hit frequently.
-let cachedToken = null; // { token: string, expiresAt: number }
-
-async function getAccessToken() {
-	if (cachedToken && cachedToken.expiresAt > Date.now() + 30_000) {
-		return cachedToken.token;
-	}
-	const clientId = getEnv("SPOTIFY_CLIENT_ID");
-	const clientSecret = getEnv("SPOTIFY_CLIENT_SECRET");
-	const refreshToken = getEnv("SPOTIFY_REFRESH_TOKEN");
-	if (!clientId || !clientSecret || !refreshToken) {
-		const err = new Error("Spotify env vars missing");
-		err.code = "not_configured";
-		throw err;
-	}
-	const auth = btoa(`${clientId}:${clientSecret}`);
-	const res = await fetch("https://accounts.spotify.com/api/token", {
-		method: "POST",
-		headers: {
-			"Authorization": `Basic ${auth}`,
-			"Content-Type": "application/x-www-form-urlencoded",
-		},
-		body: new URLSearchParams({
-			grant_type: "refresh_token",
-			refresh_token: refreshToken,
-		}),
-	});
-	if (!res.ok) {
-		const text = await res.text();
-		throw new Error(`Spotify token refresh failed: ${res.status} ${text}`);
-	}
-	const data = await res.json();
-	cachedToken = {
-		token: data.access_token,
-		expiresAt: Date.now() + data.expires_in * 1000,
-	};
-	return cachedToken.token;
-}
 
 function shapeTrack(item, playing, extra = {}) {
 	if (!item) return { playing: false };
