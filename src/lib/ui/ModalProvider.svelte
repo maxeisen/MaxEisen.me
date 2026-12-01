@@ -104,17 +104,30 @@
 		padding: var(--space-4);
 		background: var(--scrim);
 	}
+	/* The window itself doesn't scroll; its content does. That keeps the
+	   close button pinned to the window's corner instead of scrolling away
+	   with a long modal. dvh tracks the visible height on mobile browsers
+	   whose toolbars come and go; vh is the fallback. */
 	.modal-window {
 		position: relative;
+		display: flex;
+		flex-direction: column;
 		width: min(40rem, 100%);
 		max-height: 90vh;
-		overflow: auto;
+		max-height: 90dvh;
+		overflow: hidden;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-pop);
 	}
-	.modal-content { padding: var(--space-6) var(--space-5) var(--space-5); }
+	.modal-content {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		padding: var(--space-6) var(--space-5) var(--space-5);
+	}
 
 	/* ===================================================================
 	   Shared modal-body classes, :global() so any modal mounted via
