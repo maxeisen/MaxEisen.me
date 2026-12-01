@@ -19,22 +19,30 @@
 </button>
 
 <style>
+	/* Big enough to hit without aiming: 40px, or 44px (Apple's minimum touch
+	   target) on touch screens. A filled circle with a border so it still
+	   reads as a button when it sits over a photo at the top of a modal. */
 	.close-btn {
 		position: absolute;
 		z-index: var(--z-raised);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 32px;
+		width: 40px;
+		height: 40px;
 		padding: 0;
-		border: 0;
-		border-radius: var(--radius);
-		background: transparent;
-		color: var(--text-2);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-pill);
+		background: var(--surface-2);
+		color: var(--text-strong);
 		cursor: pointer;
 		transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 	}
-	.close-btn:hover { background: var(--surface-2); color: var(--text-strong); }
-	svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+	.close-btn:hover { background: var(--border); }
+	.close-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+	@media (pointer: coarse) {
+		.close-btn { width: 44px; height: 44px; }
+	}
 </style>
