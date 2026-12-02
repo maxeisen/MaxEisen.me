@@ -23,7 +23,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
     "eslint": "^8.57.1",
     "eslint-plugin-svelte": "^2.46.1",
-    "netlify-cli": "27.5.2",
+    "netlify-cli": "27.22.0",
     "svelte": "^5.56.5",
     "vite": "^8.3.5",
     "vitest": "^4.1.12"
@@ -45,6 +45,12 @@
     },
     "extract-zip": "npm:@electron-internal/extract-zip@^1.0.5",
     "toml": "5.0.1",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "tar": "^8.0.5",
+    "glob@>=13 <14": "^14.0.7",
+    "readdir-glob": {
+      "minimatch": "^11.0.10"
+    },
+    "minimatch@>=10 <11": "^11.0.10"
   }
 }
