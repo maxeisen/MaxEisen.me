@@ -23,7 +23,7 @@ async function post(name, body) {
 		body: JSON.stringify(body),
 	});
 	const text = await res.text();
-	let data = null;
+	let data;
 	try { data = JSON.parse(text); } catch { data = text.slice(0, 200); }
 	return { ok: res.ok, status: res.status, ms: Date.now() - t0, data };
 }

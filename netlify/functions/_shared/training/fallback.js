@@ -329,7 +329,7 @@ function renderWeek(week, upcoming) {
 	const days = (week?.days || []).map((day) => {
 		const status = dayStatus(day);
 		const plan = (day.planned || []).map((s) => `${t(s.type)}${s.detail ? ` ${t(s.detail)}` : ""}`).join(", ") || "—";
-		let km = "";
+		let km;
 		if (day.actualKm > 0) km = `${day.actualKm.toFixed(1)} km`;
 		else if (status === "missed") km = "missed";
 		else km = day.planned.find((s) => s.isRun)?.distanceKm != null ? String(day.planned.find((s) => s.isRun).distanceKm) : "";

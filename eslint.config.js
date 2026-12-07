@@ -91,6 +91,14 @@ export default [
 			"svelte/valid-compile": "warn",
 			// The site renders its own markdown through marked.
 			"svelte/no-at-html-tags": "off",
+			// New in the plugin's 3.x recommended set. Most `{#each}` blocks here
+			// walk fixed content lists that never reorder, and Svelte 5 throws on
+			// a duplicate key, so a key is added where a list actually changes.
+			"svelte/require-each-key": "off",
+			// Also new in 3.x. The Map/Set/Date instances it flags are working
+			// values (a prefetch cache, date maths in the clock) that nothing
+			// reads reactively; the Svelte versions would only add tracking.
+			"svelte/prefer-svelte-reactivity": "off",
 			// Runes are conventionally declared below the handlers that read
 			// them, which is safe: handlers only run after init.
 			"no-use-before-define": [
