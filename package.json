@@ -21,7 +21,7 @@
   "devDependencies": {
     "@playwright/test": "^1.61.0",
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
-    "eslint": "^8.57.1",
+    "eslint": "^10.16.0",
     "eslint-plugin-svelte": "^2.46.1",
     "netlify-cli": "27.22.0",
     "svelte": "^5.56.5",
