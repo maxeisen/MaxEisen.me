@@ -51,7 +51,7 @@ Tests and lint:
 npm test            # Vitest, watch
 npm run test:run    # Vitest, single run (also the Netlify build gate)
 npm run test:e2e    # Playwright smokes against the static preview
-npm run lint        # ESLint over .js, .mjs, .svelte
+npm run lint        # ESLint 10 (eslint.config.js) over .js, .mjs, .svelte
 ```
 
 `npm run test:e2e` needs Chromium once: `npx playwright install chromium`.

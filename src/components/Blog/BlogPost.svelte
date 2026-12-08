@@ -61,6 +61,7 @@
 
         <header class="post-head">
             <p class="kicker">
+                <!-- eslint-disable-next-line svelte/no-useless-mustaches -- Svelte trims a block's leading space; the mustache keeps it. -->
                 <time datetime={post.date}>{formatDate(post.date)}</time>{#if minutes}{" · "}{minutes} min read{/if}
             </p>
             <h1>{post.title}</h1>
