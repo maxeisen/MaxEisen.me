@@ -16,6 +16,8 @@ const functions = [
 	"stravaProfile.js",
 	"xrayder.js",
 	"xrayder-check.js",
+	"lipray.js",
+	"lipray-check.js",
 ];
 
 describe("function bundles", () => {

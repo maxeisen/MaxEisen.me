@@ -4,6 +4,16 @@
 
 export const EXPERIMENTS = [
 	{
+		slug: "lipray",
+		href: "/experiments/lipray",
+		title: "lipray",
+		date: "2026-12-15",
+		status: "rough",
+		summary:
+			"Talk to your webcam with the sound off, face on or from the side. GPT-6.3 Astra reads your lips from the silent video.",
+		tags: ["GPT-6.3 Astra", "video", "lip reading"],
+	},
+	{
 		slug: "xrayder",
 		href: "/experiments/xrayder",
 		title: "xrayder",

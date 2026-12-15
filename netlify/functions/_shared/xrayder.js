@@ -1,15 +1,7 @@
-// Pure pieces of the xrayder function (see ../xrayder.js): the instructions
-// the model gets, the per-clip prompt, and parsing what comes back. Kept here
-// so they can be tested without OpenAI.
-
-// Netlify's synchronous functions take at most 6 MB of request body. A 3 s
-// clip at the bitrate the page records at is well under 1 MB; anything near
-// the limit is a client bug, not a clip worth paying to read.
-export const MAX_CLIP_BYTES = 5 * 1024 * 1024;
-
-// Only formats MediaRecorder produces. OpenAI's video guide shows MP4; the
-// page prefers it and falls back to WebM where the browser can't record MP4.
-export const CLIP_TYPES = new Set(["video/mp4", "video/webm"]);
+// What makes xrayder xrayder (see ../xrayder.js): the instructions the model
+// gets, the per-clip prompt, and parsing what comes back. The endpoints
+// themselves are shared with lipray (videoRead.js). Kept here so they can be
+// tested without OpenAI.
 
 // How much of the transcript so far goes back to the model as context. Enough
 // for it to continue a word; not so much the prompt grows with the session.

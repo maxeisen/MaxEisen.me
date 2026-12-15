@@ -1,6 +1,6 @@
-// OpenAI Files housekeeping for xrayder's uploaded clips.
+// OpenAI Files housekeeping for the clips the video-read experiments upload.
 
-// Only files xrayder.js uploaded get deleted through these functions.
+// Only files videoRead.js uploaded get deleted through these functions.
 const CLIP_NAME = /^clip\.(mp4|webm)$/;
 
 export function errorDetail(err) {
@@ -14,6 +14,6 @@ export async function deleteClip(client, fileId) {
 		if (!CLIP_NAME.test(file.filename)) return;
 		await client.files.delete(fileId);
 	} catch (err) {
-		console.error("xrayder: could not delete clip", fileId, errorDetail(err));
+		console.error("video read: could not delete clip", fileId, errorDetail(err));
 	}
 }
