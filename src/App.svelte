@@ -37,6 +37,8 @@
         '/resume':        () => import('./routes/Resume.svelte'),
         '/blog':          () => import('./routes/Blog.svelte'),
         '/blog/:slug':    () => import('./routes/BlogPost.svelte'),
+        '/experiments':   () => import('./routes/Experiments.svelte'),
+        '/experiments/xrayder': () => import('./routes/Xrayder.svelte'),
     };
 
     // Paths with a variable part, mapped to their ROUTES key. A post with
@@ -54,8 +56,10 @@
     // Routes that exist in ROUTES (so they lazy-load + show the loader) but
     // are deliberately NOT client-side-navigated via link clicks: /bach
     // reads window.location at component init and is stateful, so a clean
-    // full load is safer than an in-place mount.
-    const NO_CLIENT_NAV = new Set(['/bach']);
+    // full load is safer than an in-place mount. /experiments/xrayder needs
+    // the camera, which netlify.toml allows only on that path, and a
+    // document keeps the Permissions-Policy of the URL it was loaded at.
+    const NO_CLIENT_NAV = new Set(['/bach', '/experiments/xrayder']);
 
     const isRoute = $derived(routeKey(pathname) !== null);
     const isHome = $derived(pathname === '/');

@@ -14,6 +14,8 @@ const functions = [
 	"trainingSummary.js",
 	"stravaFeed.js",
 	"stravaProfile.js",
+	"xrayder.js",
+	"xrayder-check.js",
 ];
 
 describe("function bundles", () => {
