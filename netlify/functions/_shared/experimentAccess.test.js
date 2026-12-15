@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { roleFor, maxEffortFor, effortFor, dailyLimit, dayKey, spendClip, clipsLeft, isPaused } from "./xrayderAccess.js";
+import { createAccess, dayKey } from "./experimentAccess.js";
+
+const { roleFor, maxEffortFor, effortFor, dailyLimit, spendClip, clipsLeft, isPaused } = createAccess("xrayder");
 
 function memoryStore(initial = {}) {
 	const data = new Map(Object.entries(initial));
@@ -10,7 +12,7 @@ function memoryStore(initial = {}) {
 	};
 }
 
-const ENV = ["XRAYDER_PASSWORD", "XRAYDER_OWNER_PASSWORD", "XRAYDER_GUEST_MAX_EFFORT", "XRAYDER_DAILY_CLIPS"];
+const ENV = ["XRAYDER_PASSWORD", "XRAYDER_OWNER_PASSWORD", "XRAYDER_GUEST_MAX_EFFORT", "XRAYDER_DAILY_CLIPS", "LIPRAY_PASSWORD", "LIPRAY_DAILY_CLIPS"];
 afterEach(() => { for (const k of ENV) delete process.env[k]; });
 
 describe("roleFor", () => {
@@ -78,5 +80,20 @@ describe("daily budget", () => {
 	it("is paused only while the paused key exists", async () => {
 		expect(await isPaused(memoryStore())).toBe(false);
 		expect(await isPaused(memoryStore({ paused: "1" }))).toBe(true);
+	});
+});
+
+describe("separate experiments", () => {
+	it("read their own passwords and limits", () => {
+		const lipray = createAccess("lipray");
+		process.env.XRAYDER_PASSWORD = "x";
+		process.env.LIPRAY_PASSWORD = "l";
+		process.env.LIPRAY_DAILY_CLIPS = "5";
+		expect(roleFor("x")).toBe("guest");
+		expect(roleFor("l")).toBeNull();
+		expect(lipray.roleFor("l")).toBe("guest");
+		expect(lipray.roleFor("x")).toBeNull();
+		expect(lipray.dailyLimit()).toBe(5);
+		expect(dailyLimit()).toBe(200);
 	});
 });

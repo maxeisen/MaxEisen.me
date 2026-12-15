@@ -1,4 +1,4 @@
-// The transcript xrayder builds up, one clip's reading at a time.
+// The transcript an experiment (xrayder, lipray) builds up, one clip's reading at a time.
 //
 // Kept as segments rather than one string so the page can show how sure the
 // model was about each stretch of text. A reading may start with backspaces,
