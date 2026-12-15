@@ -44,6 +44,19 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=(self)"
 
+# xrayder (/experiments/xrayder) records the webcam, so this one path gets the
+# camera. This path matches the /* rule above too, and Netlify's docs don't
+# say whether overlapping rules override or join with ", ". Both work here as
+# long as this rule comes after /*: joined, the header repeats each key and a
+# Permissions-Policy dictionary keeps the last value (camera=(self)).
+# Check with `curl -I <deploy>/experiments/xrayder` after changing either.
+# App.svelte full-loads this path so the page is always a document opened
+# here, never one carried over from another route's policy.
+[[headers]]
+  for = "/experiments/xrayder"
+  [headers.values]
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=(self)"
+
 # Story text only (~OpenAI). TTS is a separate function so we stay under Netlify's
 # sync limit (10s default, 26s max on Pro). Local `netlify dev` honors these overrides.
 [functions."bach-story"]
@@ -148,6 +161,14 @@
   status = 200
 [[redirects]]
   from = "/blog/*"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/experiments"
+  to = "/index.html"
+  status = 200
+[[redirects]]
+  from = "/experiments/xrayder"
   to = "/index.html"
   status = 200
 # HTML from trainingPage: the SPA shell plus a noscript dashboard. JS visitors
