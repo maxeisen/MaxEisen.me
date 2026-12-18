@@ -7,6 +7,14 @@ import blogPosts from './src/components/Blog/lib/postsPlugin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// SQLite's WebAssembly build (threadcount's Ask) finds its .wasm beside
+// itself via import.meta.url, which Vite's dependency pre-bundling breaks.
+const optimizeDeps = { exclude: ['@sqlite.org/sqlite-wasm'] };
+
+// Workers as ES modules: threadcount's query worker loads SQLite with a
+// dynamic import, which the default (iife) worker format can't split.
+const worker = { format: 'es' };
+
 export default defineConfig({
 	// resumeShell: /resume's document, with a plain résumé for no-JS visitors.
 	// blogPosts: a post's .md as ?meta (front matter) or ?body (the text).
@@ -43,15 +51,7 @@ export default defineConfig({
 			}
 		}
 	},
-	// SQLite's WebAssembly build (threadcount's Ask) finds its .wasm beside
-	// itself via import.meta.url, which Vite's dependency pre-bundling breaks.
-	optimizeDeps: {
-		exclude: ['@sqlite.org/sqlite-wasm']
-	},
-	// Workers as ES modules: threadcount's query worker loads SQLite with a
-	// dynamic import, which the default (iife) worker format can't split.
-	worker: {
-		format: 'es'
-	},
+	optimizeDeps,
+	worker,
 	publicDir: 'public'
 });
