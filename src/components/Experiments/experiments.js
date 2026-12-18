@@ -4,6 +4,16 @@
 
 export const EXPERIMENTS = [
 	{
+		slug: "threadcount",
+		href: "/experiments/threadcount",
+		title: "threadcount",
+		date: "2026-12-17",
+		status: "rough",
+		summary:
+			"Your iMessage history in numbers: totals, years, streaks, reply times and the road to your next milestone. Drop in the Messages database from your Mac; it never leaves the browser.",
+		tags: ["iMessage", "SQLite", "local-only"],
+	},
+	{
 		slug: "lipray",
 		href: "/experiments/lipray",
 		title: "lipray",

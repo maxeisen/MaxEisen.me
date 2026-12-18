@@ -36,3 +36,21 @@ test("lipray asks for the password before it can read, and leaves the camera off
 	await expect(page.getByRole("button", { name: "Turn on camera" })).toBeVisible();
 	await expect(page.locator("video")).toHaveCount(0);
 });
+
+test("threadcount is listed and waits for a file, without reading anything", async ({ page }) => {
+	await page.goto("/experiments");
+	await expect(page.locator('a[href="/experiments/threadcount"]')).toBeVisible();
+	await page.goto("/experiments/threadcount");
+	await expect(page).toHaveTitle("threadcount — Experiments — Max Eisen");
+	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
+	await expect(page.getByText("~/Library/Messages", { exact: true })).toBeVisible();
+});
+
+test("threadcount fits a phone", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/experiments/threadcount");
+	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	expect(overflow).toBeLessThanOrEqual(0);
+});
