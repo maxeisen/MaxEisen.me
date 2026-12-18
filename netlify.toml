@@ -182,6 +182,10 @@
   from = "/experiments/lipray"
   to = "/index.html"
   status = 200
+[[redirects]]
+  from = "/experiments/threadcount"
+  to = "/index.html"
+  status = 200
 # HTML from trainingPage: the SPA shell plus a noscript dashboard. JS visitors
 # still boot the app from that document; browsers without JS read the fallback.
 [[redirects]]

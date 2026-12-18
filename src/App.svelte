@@ -40,6 +40,7 @@
         '/experiments':   () => import('./routes/Experiments.svelte'),
         '/experiments/xrayder': () => import('./routes/Xrayder.svelte'),
         '/experiments/lipray':  () => import('./routes/Lipray.svelte'),
+        '/experiments/threadcount': () => import('./routes/Threadcount.svelte'),
     };
 
     // Paths with a variable part, mapped to their ROUTES key. A post with
