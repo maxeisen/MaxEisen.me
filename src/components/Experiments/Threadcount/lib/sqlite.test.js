@@ -32,9 +32,11 @@ describe.skipIf(!sqlite)("openDatabase against real SQLite files", () => {
 		const { bytes } = makeDb((db) => {
 			db.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, small INTEGER, big INTEGER, f REAL, s TEXT, b BLOB, empty TEXT)");
 			const insert = db.prepare("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, NULL)");
+			db.exec("BEGIN");
 			for (let i = 1; i <= 3000; i++) {
 				insert.run(i, i % 2 ? -i : i * 1000, BigInt(i) * 1_000_000_000_000n, i / 4, `row ${i} é`, Uint8Array.of(i & 255, 1, 2));
 			}
+			db.exec("COMMIT");
 		});
 		const db = openDatabase(bytes);
 		const rows = [...db.rows("t", ["id", "small", "big", "f", "s", "b", "empty", "absent"])];
@@ -83,7 +85,9 @@ describe.skipIf(!sqlite)("openDatabase against real SQLite files", () => {
 			(db) => {
 				db.exec("CREATE TABLE t (v TEXT)");
 				const insert = db.prepare("INSERT INTO t VALUES (?)");
+				db.exec("BEGIN");
 				for (let i = 0; i < 500; i++) insert.run(`v${i}`);
+				db.exec("COMMIT");
 			},
 			{ wal: true },
 		);

@@ -24,7 +24,9 @@ export function makeDb(build, { wal = false, pageSize = 4096 } = {}) {
 	const file = path.join(dir, "test.db");
 	const db = new sqlite.DatabaseSync(file);
 	try {
-		db.exec(`PRAGMA page_size = ${pageSize};`);
+		// No fsync: these files are thrown away, and syncing every insert made
+		// the bigger tests take seconds on CI runners' disks.
+		db.exec(`PRAGMA page_size = ${pageSize}; PRAGMA synchronous = OFF;`);
 		if (wal) db.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
 		build(db);
 		// Read while the connection is still open: closing would checkpoint
