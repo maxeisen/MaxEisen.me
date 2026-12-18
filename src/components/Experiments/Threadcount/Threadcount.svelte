@@ -24,6 +24,8 @@
     import { parseVcards, groupPeople } from "./lib/vcard.js";
     import { displayHandle } from "./lib/handles.js";
     import { sortFiles } from "./lib/files.js";
+    import { handleKey } from "./lib/handles.js";
+    import AskCard from "./AskCard.svelte";
     import * as fmt from "./lib/format.js";
 
     // --- reading --------------------------------------------------------------
@@ -36,7 +38,8 @@
     let dragging = $state(false);
     let fileInput = $state(null);
 
-    let dbFile = null;
+    let dbFile = $state.raw(null);
+    let walFile = $state.raw(null);
     let worker = null;
     const now = Date.now();
 
@@ -78,8 +81,11 @@
         }
         if (db) {
             dbFile = db;
+            walFile = wal;
             read(db, wal);
         } else if (wal && dbFile && wal.name.toLowerCase() === `${dbFile.name.toLowerCase()}-wal`) {
+            walFile = wal;
+            dbFile = new File([dbFile], dbFile.name); // a new File, so Ask rebuilds with the log
             read(dbFile, wal);
         } else if (!vcards.length) {
             error = wal ? "That's only the -wal file. Drop chat.db with it." : "Nothing to read there. Drop chat.db.";
@@ -103,6 +109,7 @@
         data = null;
         cards = [];
         dbFile = null;
+        walFile = null;
         busy = false;
         error = "";
         notice = "";
@@ -130,6 +137,10 @@
 
     let selected = $state(null);
     const chosen = $derived(ranked.find((p) => p.i === selected) ?? ranked[0] ?? null);
+
+    // For Ask: names by handle key, and the picked person's keys.
+    const namePairs = $derived(cards.flatMap((c) => c.keys.map((k) => [k, c.name])));
+    const chosenKeys = $derived(chosen ? grouping.people[chosen.i].handles.map(handleKey) : []);
 
     // --- the year chart -------------------------------------------------------
     const W = 720;
@@ -269,6 +280,8 @@
                 </div>
             </section>
 
+            <AskCard {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
+
             <div class="grid">
                 <Card title="By year">
                     {#snippet aside()}
@@ -358,8 +371,9 @@
             <li>Every message anyone sent counts, in group chats too. Tapbacks and group events (renames, people joining) don't.</li>
             <li>Streaks and reply times only look at one-on-one conversations. A <strong>streak</strong> is a run of calendar days on which you both sent something. A <strong>reply time</strong> runs from someone's last message to the next one from the other side, counted only if it's within a day: a longer gap is a new conversation, not a slow reply.</li>
             <li>An iMessage and an SMS thread with the same number count as one person, and a contacts file merges each person's numbers and emails.</li>
+            <li><strong>Ask</strong> builds a plain table of your messages in this tab, with SQLite (compiled to WebAssembly), and sends only your question to OpenAI, which writes a query for that table. The query runs here, and you can read and change it. If it fails, the error goes back once for a fix.</li>
         </ul>
-        <p class="caveat">The file stays in this tab: nothing is sent anywhere, and closing the tab forgets it. Why not an iPhone Shortcut? iOS gives Shortcuts only a capped search of Messages (about 500 results), not your history.</p>
+        <p class="caveat">The file stays in this tab: nothing from it is sent anywhere (Ask sends only what you type), and closing the tab forgets it. Why not an iPhone Shortcut? iOS gives Shortcuts only a capped search of Messages (about 500 results), not your history.</p>
     </Card>
 </main>
 

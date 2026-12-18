@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@netlify/blobs": "^10.7.13",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "cloudinary": "^2.10.0",
     "jszip": "^3.10.1",
     "marked": "^4.0.12",

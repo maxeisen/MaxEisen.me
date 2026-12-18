@@ -43,5 +43,15 @@ export default defineConfig({
 			}
 		}
 	},
+	// SQLite's WebAssembly build (threadcount's Ask) finds its .wasm beside
+	// itself via import.meta.url, which Vite's dependency pre-bundling breaks.
+	optimizeDeps: {
+		exclude: ['@sqlite.org/sqlite-wasm']
+	},
+	// Workers as ES modules: threadcount's query worker loads SQLite with a
+	// dynamic import, which the default (iife) worker format can't split.
+	worker: {
+		format: 'es'
+	},
 	publicDir: 'public'
 });

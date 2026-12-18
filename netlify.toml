@@ -64,6 +64,11 @@
   [headers.values]
     Permissions-Policy = "camera=(self), microphone=(), geolocation=(self)"
 
+# threadcount's question → SQL call is synchronous; a slow model reply can pass
+# the 10 s default.
+[functions."threadcount"]
+  timeout = 26
+
 # Story text only (~OpenAI). TTS is a separate function so we stay under Netlify's
 # sync limit (10s default, 26s max on Pro). Local `netlify dev` honors these overrides.
 [functions."bach-story"]

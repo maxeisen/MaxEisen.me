@@ -47,9 +47,27 @@ CREATE TABLE handle (ROWID INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, id TEXT NOT
 CREATE TABLE chat (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, style INTEGER, state INTEGER, chat_identifier TEXT, service_name TEXT, display_name TEXT);
 CREATE TABLE chat_handle_join (chat_id INTEGER REFERENCES chat (ROWID) ON DELETE CASCADE, handle_id INTEGER REFERENCES handle (ROWID) ON DELETE CASCADE, UNIQUE(chat_id, handle_id));
 CREATE TABLE chat_message_join (chat_id INTEGER REFERENCES chat (ROWID) ON DELETE CASCADE, message_id INTEGER REFERENCES message (ROWID) ON DELETE CASCADE, message_date INTEGER DEFAULT 0, PRIMARY KEY (chat_id, message_id));
-CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, text TEXT, replace INTEGER DEFAULT 0, handle_id INTEGER DEFAULT 0, subject TEXT, attributedBody BLOB, type INTEGER DEFAULT 0, service TEXT, date INTEGER, date_read INTEGER, date_delivered INTEGER, is_from_me INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, associated_message_guid TEXT DEFAULT NULL, associated_message_type INTEGER DEFAULT 0);
+CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, text TEXT, replace INTEGER DEFAULT 0, handle_id INTEGER DEFAULT 0, subject TEXT, attributedBody BLOB, type INTEGER DEFAULT 0, service TEXT, date INTEGER, date_read INTEGER, date_delivered INTEGER, is_from_me INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, associated_message_guid TEXT DEFAULT NULL, associated_message_type INTEGER DEFAULT 0, cache_has_attachments INTEGER DEFAULT 0);
 `;
 
 const APPLE_EPOCH_MS = Date.UTC(2001, 0, 1);
 /** Unix ms → a chat.db date (nanoseconds since 2001). */
 export const toAppleNs = (ms) => BigInt(Math.round(ms - APPLE_EPOCH_MS)) * 1_000_000n;
+
+/**
+ * An attributedBody blob the way Messages archives one (NSArchiver
+ * typedstream), trimmed to what matters: the header, the class chain, then
+ * the string with its length.
+ */
+export function attributedBody(text) {
+	const enc = new TextEncoder();
+	const bytes = enc.encode(text);
+	const n = bytes.length;
+	const len = n < 0x80 ? [n] : n < 0x8000 ? [0x81, n & 255, n >> 8] : [0x82, n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24];
+	return Uint8Array.from([
+		0x04, 0x0b, ...enc.encode("streamtyped"), 0x81, 0xe8, 0x03, 0x84, 0x01, 0x40, 0x84, 0x84, 0x84, 0x12,
+		...enc.encode("NSAttributedString"), 0x00, 0x84, 0x84, 0x08, ...enc.encode("NSObject"), 0x00, 0x85, 0x92, 0x84, 0x84, 0x84, 0x08,
+		...enc.encode("NSString"), 0x01, 0x94, 0x84, 0x01, 0x2b, ...len, ...bytes,
+		0x86, 0x84, 0x02, 0x69, 0x49, 0x01, 0x05, 0x92, 0x84, 0x84, 0x84, 0x0c, ...enc.encode("NSDictionary"), 0x00,
+	]);
+}

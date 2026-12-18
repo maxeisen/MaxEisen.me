@@ -6,7 +6,9 @@
 //   <NAME>_PASSWORD          guests: effort held to <NAME>_GUEST_MAX_EFFORT
 //   <NAME>_OWNER_PASSWORD    any effort
 //   <NAME>_GUEST_MAX_EFFORT  low | medium | high (default medium)
-//   <NAME>_DAILY_CLIPS       reads per UTC day across everyone (default 200)
+//   <NAME>_DAILY_CLIPS       reads per UTC day across everyone (default 200;
+//                            an experiment can name its own: threadcount
+//                            counts THREADCOUNT_DAILY_QUESTIONS)
 //
 // Env vars are frozen per deploy, so the password and the limits change only
 // on a redeploy. The off switch lives in Blobs so it flips at once without
@@ -27,8 +29,12 @@ export function dayKey(date = new Date()) {
 	return `clips/${date.toISOString().slice(0, 10)}`;
 }
 
-/** @param {string} name the experiment, e.g. "xrayder": its env prefix and Blobs store */
-export function createAccess(name) {
+/**
+ * @param {string} name the experiment, e.g. "xrayder": its env prefix and Blobs store
+ * @param {{ dailyVar?: string, dailyDefault?: number }} [opts]
+ *   the env var (after the prefix) holding the daily limit, and its default
+ */
+export function createAccess(name, { dailyVar = "DAILY_CLIPS", dailyDefault = DEFAULT_DAILY_CLIPS } = {}) {
 	const env = (key) => getEnv(`${name.toUpperCase()}_${key}`);
 
 	/**
@@ -61,8 +67,8 @@ export function createAccess(name) {
 	}
 
 	function dailyLimit() {
-		const n = Number.parseInt(env("DAILY_CLIPS"), 10);
-		return Number.isFinite(n) && n >= 0 ? n : DEFAULT_DAILY_CLIPS;
+		const n = Number.parseInt(env(dailyVar), 10);
+		return Number.isFinite(n) && n >= 0 ? n : dailyDefault;
 	}
 
 	function store() {

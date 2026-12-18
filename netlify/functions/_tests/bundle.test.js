@@ -18,6 +18,7 @@ const functions = [
 	"xrayder-check.js",
 	"lipray.js",
 	"lipray-check.js",
+	"threadcount.js",
 ];
 
 describe("function bundles", () => {
