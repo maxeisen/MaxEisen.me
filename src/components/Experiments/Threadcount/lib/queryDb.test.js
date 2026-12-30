@@ -103,6 +103,15 @@ describe.skipIf(!sqlite3)("createQueryDb", () => {
 		expect(db.run("SELECT contact_name FROM chat_members WHERE chat_id = 1").rows).toEqual([["Ana Lee"]]);
 	});
 
+	it("knows the picked group, and what the page calls it", () => {
+		const group = [4, "2024-03-01 10:00:00", 1, "in", 0, null, null, 7, 1, null, "iMessage"];
+		const db = createQueryDb(sqlite3, { rows: [...rows, group] });
+		db.setNames([], [[7, "Ana, Sam + 1"], [1, "not a group"]]);
+		expect(db.run("SELECT text, group_name FROM messages WHERE selected_group(chat_id)", { selectedChats: [7, 8] }).rows).toEqual([["in", "Ana, Sam + 1"]]);
+		expect(db.run("SELECT COUNT(*) FROM messages WHERE group_name IS NOT NULL").rows).toEqual([[1]]);
+		expect(db.run("SELECT COUNT(*) FROM messages WHERE selected_group(chat_id)").rows).toEqual([[0]]);
+	});
+
 	it("refuses to write, and caps long results", () => {
 		const db = q();
 		expect(() => db.run("DELETE FROM messages")).toThrow(/Only SELECT/);

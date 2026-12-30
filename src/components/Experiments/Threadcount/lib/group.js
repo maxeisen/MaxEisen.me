@@ -18,7 +18,7 @@ export const MIN_FOR_RATE = 30;
 /** For the picker: groups with the most messages first, and everyone who's in each or ever wrote in it. */
 export function groupList(groups) {
 	return groups
-		.map(({ id, name, members, rows }) => ({ id, name, members: [...new Set([...members, ...rows.map((r) => r.key).filter(Boolean)])], count: rows.length }))
+		.map(({ id, name, chats, members, rows }) => ({ id, name, chats, members: [...new Set([...members, ...rows.map((r) => r.key).filter(Boolean)])], count: rows.length }))
 		.sort((a, b) => b.count - a.count);
 }
 

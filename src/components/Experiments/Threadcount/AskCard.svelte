@@ -12,6 +12,10 @@
       names            [handleKey, name] pairs from a contacts file
       selectedKeys     handle keys of the person picked under "One person"
       selectedLabel    their name or number, for the hint
+      groupNames       [chat_id, name] for every group, as the page names it
+      groupChats       chat ids of the group picked under "Group chats"
+      groupLabel       its name, for the hint
+      labelOf          (handle key) => a name, for tapbacks
       words, onopen    passed on to AnswerView, for "See in conversation"
 -->
 <script>
@@ -20,12 +24,13 @@
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import AnswerView from "./AnswerView.svelte";
 
-    let { words, onopen, dbFile, walFile = null, names = [], selectedKeys = [], selectedLabel = "" } = $props();
+    let { words, onopen, dbFile, walFile = null, names = [], selectedKeys = [], selectedLabel = "", groupNames = [], groupChats = [], groupLabel = "", labelOf } = $props();
 
     const ENDPOINT = "/.netlify/functions/threadcount";
     const STORAGE_KEY = "threadcount-password";
     const EXAMPLES = $derived([
         ...(selectedLabel ? ["The first 10 messages with this person", "How many times have I said “love” to this person?"] : []),
+        ...(groupLabel ? ["Who talks most in this group?", "The most-reacted messages in this group"] : []),
         "Who did I text most this year?",
         "What hour of the day do I text the most?",
         "The longest messages I've ever sent",
@@ -138,14 +143,15 @@
         loading.catch(() => {
             loading = null;
         });
-        worker.postMessage({ type: "load", db: dbFile, wal: walFile, names: $state.snapshot(names) });
+        worker.postMessage({ type: "load", db: dbFile, wal: walFile, names: $state.snapshot(names), groups: $state.snapshot(groupNames) });
         return loading;
     }
 
     // Names can arrive after the tables are built.
     $effect(() => {
         const pairs = $state.snapshot(names);
-        if (ready) worker?.postMessage({ type: "names", names: pairs });
+        const groups = $state.snapshot(groupNames);
+        if (ready) worker?.postMessage({ type: "names", names: pairs, groups });
     });
 
     // A new file: the old tables are for the old one.
@@ -165,7 +171,7 @@
         const id = nextId++;
         return new Promise((resolve, reject) => {
             pending.set(id, { resolve, reject });
-            worker.postMessage({ type: "run", id, sql: text, selected: $state.snapshot(selectedKeys) });
+            worker.postMessage({ type: "run", id, sql: text, selected: $state.snapshot(selectedKeys), selectedChats: $state.snapshot(groupChats) });
         });
     }
 
@@ -185,7 +191,7 @@
         const res = await fetch(ENDPOINT, {
             method: "POST",
             headers: { "content-type": "application/json", "x-threadcount-password": password },
-            body: JSON.stringify({ question: q, today: localDate(), hasSelected: selectedKeys.length > 0, retry }),
+            body: JSON.stringify({ question: q, today: localDate(), hasSelected: selectedKeys.length > 0, hasGroup: groupChats.length > 0, retry }),
         });
         const body = await res.json().catch(() => ({}));
         if (res.status === 401) {
@@ -305,8 +311,10 @@
                 </div>
             {/if}
             <p class="hint">
-                Only your question is sent to OpenAI: if it names a number or a person, that goes too. “This person” means
-                {selectedLabel ? `whoever is picked under One person (now ${selectedLabel})` : "whoever is picked under One person"}, and stays here.
+                Only your question is sent to OpenAI: if it names a number, a person or a group, that goes too.
+                {#if selectedLabel}“This person” means {selectedLabel}{groupLabel ? "," : "."}{/if}
+                {#if groupLabel}{selectedLabel ? "and “this group”" : "“This group”"} means {groupLabel}.{/if}
+                {#if selectedLabel || groupLabel}Those come from what's picked above, and stay here.{/if}
             </p>
         </form>
 
@@ -323,7 +331,7 @@
             <section class="answer" class:stale={asking} aria-label="Answer">
                 <h3>{answered}</h3>
                 <p class="explanation">{sql.trim() === modelSql.trim() ? explanation : "From your edited query."}</p>
-                {#if result}<AnswerView {result} {words} {onopen} />{/if}
+                {#if result}<AnswerView {result} {words} {onopen} {labelOf} />{/if}
             </section>
         {/if}
         {#if runError}<p class="error" role="alert">That query didn't run: {runError}</p>{/if}

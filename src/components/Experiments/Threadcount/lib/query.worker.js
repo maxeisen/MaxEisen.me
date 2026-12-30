@@ -2,9 +2,9 @@
 // and runs SQL against it. Like reader.worker.js, it reads the dropped file
 // here in the tab; nothing it holds is sent anywhere.
 //
-// in:  { type: "load", db: File, wal: File | null, names: [key, name][] }
-//      { type: "names", names }
-//      { type: "run", id, sql, selected: string[] }
+// in:  { type: "load", db: File, wal: File | null, names: [key, name][], groups: [chat_id, name][] }
+//      { type: "names", names, groups }
+//      { type: "run", id, sql, selected: string[], selectedChats: number[] }
 // out: { type: "stage", stage }
 //      { type: "ready", count } | { type: "error", message }   (after load)
 //      { type: "result", id, columns, rows, truncated, ms } | { type: "failed", id, message }
@@ -27,18 +27,18 @@ self.onmessage = async ({ data: msg }) => {
 			stage("Building the tables to ask");
 			qdb?.close();
 			qdb = createQueryDb(sqlite3, { rows: queryRows(chat), members: chatMemberRows(chat), tapbacks: tapbackRows(chat) });
-			if (msg.names?.length) qdb.setNames(msg.names);
+			if (msg.names?.length || msg.groups?.length) qdb.setNames(msg.names ?? [], msg.groups);
 			self.postMessage({ type: "ready", count: qdb.count });
 		} catch (err) {
 			const message = err instanceof NotMessagesError ? err.message : `Couldn't get your messages ready to ask about (${err?.message || err}).`;
 			self.postMessage({ type: "error", message });
 		}
 	} else if (msg.type === "names") {
-		qdb?.setNames(msg.names ?? []);
+		qdb?.setNames(msg.names ?? [], msg.groups);
 	} else if (msg.type === "run") {
 		try {
 			if (!qdb) throw new Error("The messages aren't loaded yet.");
-			const out = qdb.run(msg.sql, { selected: msg.selected ?? [] });
+			const out = qdb.run(msg.sql, { selected: msg.selected ?? [], selectedChats: msg.selectedChats ?? [] });
 			self.postMessage({ type: "result", id: msg.id, ...out });
 		} catch (err) {
 			self.postMessage({ type: "failed", id: msg.id, message: String(err?.message || err) });

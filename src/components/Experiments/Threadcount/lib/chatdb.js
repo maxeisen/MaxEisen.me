@@ -255,7 +255,7 @@ export function readGroups({ db, handles, handleIndex, chatMembers }) {
  * (the same ones readMessages() gives a handle to), and each group's.
  *
  * @param {ReturnType<typeof openChat>} chat
- * @returns {{ direct: WordRow[], groups: { id: number, name: string | null, members: string[], rows: WordRow[] }[] }}
+ * @returns {{ direct: WordRow[], groups: { id: number, name: string | null, chats: number[], members: string[], rows: WordRow[] }[] }}
  */
 export function wordRows(chat) {
 	const { db, handles, handleIndex, chatMembers, chatOf } = chat;
@@ -284,7 +284,7 @@ export function wordRows(chat) {
 	for (const g of groups) g.rows.sort(byTime);
 	return {
 		direct: direct.sort(byTime),
-		groups: groups.filter((g) => g.rows.length).map(({ id, name, members, rows }) => ({ id, name, members, rows })),
+		groups: groups.filter((g) => g.rows.length).map(({ id, name, chats, members, rows }) => ({ id, name, chats, members, rows })),
 	};
 }
 

@@ -206,6 +206,9 @@
         return short.join(", ") + (names.length > 2 ? ` + ${names.length - 2}` : "");
     }
 
+    // For Ask: every chat of every group, under the name shown here.
+    const groupNames = $derived(groups.flatMap((g) => g.chats.map((c) => [c, groupLabel(g)])));
+
     /** On the page everyone's named; in a picture, only when asked, and never by number. */
     function groupStory(awards, withNames, picture = false) {
         if (!withNames) return groupCards(awards, { nameOf: safeNameOf, now });
@@ -425,7 +428,8 @@
             </section>
 
             {#if !demo && words}
-                <AskCard {words} onopen={readMessage} {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
+                <AskCard {words} onopen={readMessage} {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""}
+                    {groupNames} groupChats={group?.chats ?? []} groupLabel={group ? groupLabel(group) : ""} labelOf={(key) => nameOf(personAt.get(key))} />
             {/if}
 
             <div class="grid">
