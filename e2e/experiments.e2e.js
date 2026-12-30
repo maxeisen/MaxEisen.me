@@ -377,7 +377,7 @@ test("threadcount shows the photos in a dropped Messages folder", async ({ page 
 	expect(await photo.locator("img").evaluate(async (img) => (await img.decode(), img.naturalWidth))).toBe(1200);
 	await expect(talk.getByText("Not in this folder")).toBeVisible(); // still in iCloud
 	await expect(talk.getByText("Your browser wasn't allowed to read it")).toBeVisible();
-	await expect(talk.getByText(/copy the Messages folder to your Desktop/)).toBeVisible();
+	await expect(talk.getByText(/Full Disk Access/)).toBeVisible();
 	await expect(talk.getByText(/drop the whole Messages folder/)).toHaveCount(0);
 	const download = page.waitForEvent("download");
 	await talk.getByRole("button", { name: "Save menu.pdf" }).click();

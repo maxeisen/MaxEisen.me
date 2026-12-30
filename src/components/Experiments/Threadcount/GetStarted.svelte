@@ -86,6 +86,7 @@
                 <ul>
                     <li>The location is {@render path(MAC_PATH)}</li>
                     <li>If the browser can't read the files, open that folder in Finder, copy both to your Desktop, and drop the copies here.</li>
+                    <li>If photos won't open, turn on your browser in System Settings → Privacy &amp; Security → Full Disk Access, reopen it, and drop the folder again. You can turn it off afterwards.</li>
                     <li>If messages are missing, turn on Messages in iCloud (Messages → Settings → iMessage) and let it sync.</li>
                 </ul>
             </details>

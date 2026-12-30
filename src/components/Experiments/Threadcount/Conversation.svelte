@@ -187,7 +187,7 @@
             </div>
         </div>
         {#if canAdd && !folder.open && talk?.files.size}<p class="hint">To see photos and files, drop the whole Messages folder or iPhone backup here.</p>
-        {:else if folder.blocked}<p class="hint" role="status">Your browser wasn't allowed to read some of these. In Finder, copy the Messages folder to your Desktop, then drop the copy here.</p>{/if}
+        {:else if folder.blocked}<p class="hint" role="status">macOS is keeping some of these from your browser. Turn it on in System Settings → Privacy &amp; Security → Full Disk Access, reopen it, and drop the folder again. You can turn it off afterwards.</p>{/if}
     </header>
 
     {#if error}
