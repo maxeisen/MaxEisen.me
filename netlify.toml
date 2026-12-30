@@ -188,9 +188,14 @@
   to = "/index.html"
   status = 200
 [[redirects]]
-  from = "/experiments/threadcount"
+  from = "/threadcount"
   to = "/index.html"
   status = 200
+# Where it used to be.
+[[redirects]]
+  from = "/experiments/threadcount"
+  to = "/threadcount"
+  status = 301
 # HTML from trainingPage: the SPA shell plus a noscript dashboard. JS visitors
 # still boot the app from that document; browsers without JS read the fallback.
 [[redirects]]

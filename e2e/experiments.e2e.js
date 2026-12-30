@@ -37,11 +37,15 @@ test("lipray asks for the password before it can read, and leaves the camera off
 	await expect(page.locator("video")).toHaveCount(0);
 });
 
-test("threadcount is listed and waits for a file, without reading anything", async ({ page }) => {
+test("threadcount has its own address and waits for a file, without reading anything", async ({ page }) => {
 	await page.goto("/experiments");
-	await expect(page.locator('a[href="/experiments/threadcount"]')).toBeVisible();
-	await page.goto("/experiments/threadcount");
-	await expect(page).toHaveTitle("threadcount — Experiments — Max Eisen");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.locator('a[href*="threadcount"]')).toHaveCount(0); // not linked from anywhere yet
+	await page.goto("/experiments/threadcount?demo"); // its old address
+	await expect(page.getByText(/made-up messages/)).toBeVisible();
+	expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/threadcount?demo");
+	await page.goto("/threadcount");
+	await expect(page).toHaveTitle("threadcount — Max Eisen");
 	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
 	await page.getByRole("tab", { name: "This Mac" }).click();
@@ -52,7 +56,7 @@ test("threadcount is listed and waits for a file, without reading anything", asy
 
 test("threadcount fits a phone", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
@@ -60,7 +64,7 @@ test("threadcount fits a phone", async ({ page }) => {
 
 test("threadcount's sample tells a story, and its picture leaves the name out until asked", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await page.getByRole("button", { name: "Try it with sample data" }).click();
 	await expect(page.getByText(/made-up messages/)).toBeVisible();
 	await expect(page.getByRole("tab")).toHaveText(["Overview", "People", "Groups"]);
@@ -105,7 +109,7 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 
 test("threadcount shows a whole conversation, holds its place while scrolling, and searches it", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	await page.getByRole("button", { name: "Read the conversation" }).click();
 	const talk = page.getByRole("dialog", { name: /^Conversation with/ });
@@ -142,7 +146,7 @@ test("threadcount shows a whole conversation, holds its place while scrolling, a
 
 test("threadcount gives a group chat its awards, with tapbacks in the conversation", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "Groups" }).click();
 	await page.getByRole("button", { name: "Play the awards" }).click();
 	const awards = page.getByRole("dialog", { name: "Group awards" });
@@ -170,7 +174,7 @@ test("threadcount gives a group chat its awards, with tapbacks in the conversati
 test("threadcount on a phone offers the link and the sample, not a file", async ({ browser }) => {
 	const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 800 } });
 	const page = await context.newPage();
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
 	await expect(page.getByRole("button", { name: /choose file/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "Try it with sample data" }).click();
@@ -180,7 +184,7 @@ test("threadcount on a phone offers the link and the sample, not a file", async 
 });
 
 test("threadcount opens the message behind a card or a quiz answer, and comes back to the quiz", async ({ page }) => {
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	const card = page.locator(".panel", { hasText: "Where it started" });
 	const quote = await card.locator("blockquote").textContent();
@@ -224,7 +228,7 @@ test("threadcount opens the message behind a card or a quiz answer, and comes ba
 
 test("threadcount makes a keepsake to save", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	await page.getByRole("button", { name: "Make a keepsake" }).click();
 	const keepsake = page.getByRole("dialog", { name: "Keepsake" });
@@ -266,7 +270,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	const computer = await browser.newContext();
 	const mac = await computer.newPage();
 	await mac.route("**/threadcount-handoff*", server);
-	await mac.goto("/experiments/threadcount");
+	await mac.goto("/threadcount");
 	await mac.locator("input[type=file]").first().setInputFiles({ name: "chat.db", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
 	await mac.getByRole("button", { name: "Open on my phone" }).click();
 	const code = mac.getByRole("dialog", { name: "Open on my phone" });
@@ -292,7 +296,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await page.goto(secret);
 	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
 	const key = new URL(secret).hash.slice("#phone=".length);
-	expect(await page.evaluate(() => window.seenByAnalytics)).toMatch(/\/experiments\/threadcount$/);
+	expect(await page.evaluate(() => window.seenByAnalytics)).toMatch(/\/threadcount$/);
 	expect(asked.join().replace(secret, "")).not.toContain(key);
 	await expect.poll(() => held.size).toBe(0);
 	await expect(code.getByText("It's on your phone, and gone from our server.")).toBeVisible();
@@ -304,7 +308,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
 
 	// And with no code at all.
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await page.getByRole("button", { name: /^Maya Okafor/ }).click();
 	await expect(page.getByRole("button", { name: "Play the story" })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);

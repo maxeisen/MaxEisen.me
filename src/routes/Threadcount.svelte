@@ -1,5 +1,5 @@
 <!--
-    /experiments/threadcount route shell.
+    /threadcount route shell.
 -->
 <script>
     import Threadcount from "../components/Experiments/Threadcount/Threadcount.svelte";

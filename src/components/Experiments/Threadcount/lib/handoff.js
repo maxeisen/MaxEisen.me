@@ -16,7 +16,7 @@ const toText = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-"
 const fromText = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 export const newKey = () => toText(crypto.getRandomValues(new Uint8Array(32)));
 export const isKey = (s) => /^[\w-]{43}$/.test(s ?? "");
-export const linkFor = (key, origin = window.location.origin) => `${origin}/experiments/threadcount#phone=${key}`;
+export const linkFor = (key, origin = window.location.origin) => `${origin}/threadcount#phone=${key}`;
 
 /** From the one secret: a key to encrypt with, and an id the server may know. */
 async function open(secret) {

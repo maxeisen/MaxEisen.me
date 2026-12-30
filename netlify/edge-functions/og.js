@@ -33,6 +33,12 @@ const META = {
 	"/cycling": { title: "Cycling — Max Eisen", desc: "A ride log: fitness, fatigue, and the last ride. Not a race plan.", card: "Cycling" },
 	"/bach": { title: "Bach — Max Eisen", desc: "An interactive party game.", card: "Bach" },
 	"/resume": { title: "Resume — Max Eisen", desc: "Max Eisen's résumé — software engineer in Toronto.", card: "Resume" },
+	"/threadcount": {
+		title: "threadcount: the story of your texts",
+		desc: "Streaks, reply times, group chat awards and the first message you ever sent, from your own iMessage history. It's read in your browser, never on a server.",
+		image: `${SITE_URL}/img/threadcount/share.png`,
+		size: [1200, 630],
+	},
 	"/blog": { title: "Blog — Max Eisen", desc: "Writing by Max Eisen on building this site, design, and whatever else.", card: "Blog" },
 	// Private + noindex: a neutral card so sharing the link never reveals photos.
 	"/gallery/wedding": { title: "Max and Lara's Wedding", desc: "A private gallery of Max and Lara's wedding photos.", card: "Max and Lara's Wedding" },
@@ -171,12 +177,13 @@ export default async function handler(request, context) {
 	// Replaced, not appended: index.html already carries these, and a second
 	// copy leaves crawlers to pick between the stale tag and this one. A
 	// post's own cover can be any size, so it drops them rather than lie.
-	if (m.image) {
+	const [width, height] = m.size ?? (m.image ? [] : [1200, 630]);
+	if (!width) {
 		html = removeMeta(html, "property", "og:image:width");
 		html = removeMeta(html, "property", "og:image:height");
 	} else {
-		html = setMeta(html, "property", "og:image:width", "1200");
-		html = setMeta(html, "property", "og:image:height", "630");
+		html = setMeta(html, "property", "og:image:width", String(width));
+		html = setMeta(html, "property", "og:image:height", String(height));
 	}
 	html = setMeta(html, "property", "og:image:alt", m.title);
 	html = setMeta(html, "name", "twitter:card", "summary_large_image");
@@ -190,5 +197,5 @@ export default async function handler(request, context) {
 }
 
 export const config = {
-	path: ["/", "/gallery", "/gallery/ride", "/gallery/run", "/gallery/wedding", "/dashboard", "/running", "/cycling", "/bach", "/resume", "/blog", "/blog/*"],
+	path: ["/", "/gallery", "/gallery/ride", "/gallery/run", "/gallery/wedding", "/dashboard", "/running", "/cycling", "/bach", "/resume", "/threadcount", "/blog", "/blog/*"],
 };

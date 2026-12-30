@@ -353,7 +353,7 @@
             : [],
     );
 
-    // /experiments/threadcount?demo opens on the sample, for sending to people.
+    // /threadcount?demo opens on the sample, for sending to people.
     if (new URLSearchParams(window.location.search).has("demo")) startDemo();
     else fromComputer();
 </script>
@@ -361,9 +361,8 @@
 <svelte:window ondragover={onDragOver} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondrop={onDrop} />
 
 <main class="tc-page" class:dragging>
-    <p class="crumb"><a href="/experiments">← Experiments</a></p>
     <PageHeader
-        kicker={demo ? "Sample data" : "Experiment"}
+        kicker={demo ? "Sample data" : null}
         title="threadcount"
         subtitle={data
             ? `${fmt.int(ov.total)} ${demo ? "made-up " : ""}messages, ${fmt.date(ov.first)} to ${fmt.date(ov.last)}`
@@ -579,9 +578,6 @@
         gap: var(--space-5);
     }
     .tc-page :global(.page-header) { margin-bottom: 0; }
-    .crumb { margin: 0; font-size: var(--font-xs); }
-    .crumb a { color: var(--text-2); }
-    .crumb a:hover { color: var(--text-strong); }
 
     .hint { margin: 0; font-size: var(--font-xs); line-height: var(--leading); color: var(--text-2); }
     .error { margin: 0; font-size: var(--font-xs); color: var(--tone-bad); }

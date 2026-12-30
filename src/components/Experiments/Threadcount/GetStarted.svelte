@@ -40,7 +40,7 @@
     }
 
     async function sendLink() {
-        const url = `${window.location.origin}/experiments/threadcount`;
+        const url = `${window.location.origin}/threadcount`;
         try {
             if (navigator.share) await navigator.share({ title: "threadcount", url });
             else {

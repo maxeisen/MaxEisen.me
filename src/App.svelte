@@ -23,6 +23,12 @@
     import Home from './components/Home/Home.svelte';
     import Spinner from './lib/ui/Spinner.svelte';
 
+    // threadcount's old address. netlify.toml redirects it too; this is
+    // for servers without its rules (vite, in development and tests).
+    if (typeof window !== 'undefined' && window.location.pathname === '/experiments/threadcount') {
+        window.history.replaceState(null, '', `/threadcount${window.location.search}${window.location.hash}`);
+    }
+
     let pathname = $state(typeof window !== 'undefined' ? window.location.pathname : '');
 
     const ROUTES = {
@@ -40,7 +46,7 @@
         '/experiments':   () => import('./routes/Experiments.svelte'),
         '/experiments/xrayder': () => import('./routes/Xrayder.svelte'),
         '/experiments/lipray':  () => import('./routes/Lipray.svelte'),
-        '/experiments/threadcount': () => import('./routes/Threadcount.svelte'),
+        '/threadcount':  () => import('./routes/Threadcount.svelte'),
     };
 
     // Paths with a variable part, mapped to their ROUTES key. A post with
