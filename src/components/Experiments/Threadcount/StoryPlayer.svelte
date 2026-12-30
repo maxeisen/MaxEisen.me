@@ -4,7 +4,8 @@
     only when asked, so everyone reads at their own pace.
 
     Props
-      cards     storyCards()
+      label     what the story is called
+      cards     storyCards() or groupCards()
       hasQuiz   whether the last card leads on to the quiz
       onshare(id), onquiz()
     Call open() to start it.
@@ -13,7 +14,7 @@
     import StoryFigure from "./StoryFigure.svelte";
     import { toneOf } from "./lib/storyCards.js";
 
-    let { cards, hasQuiz = false, onshare, onquiz } = $props();
+    let { label, cards, hasQuiz = false, onshare, onquiz } = $props();
 
     let dialog = $state(null);
     let at = $state(0);
@@ -50,7 +51,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} onkeydown={onKey} aria-label="Your story" style:--tone={tone.bg} style:--tone-accent={tone.accent}>
+<dialog bind:this={dialog} onkeydown={onKey} aria-label={label} style:--tone={tone.bg} style:--tone-accent={tone.accent}>
     {#if card}
         <div class="top">
             <div class="progress" role="img" aria-label="Card {at + 1} of {cards.length}">

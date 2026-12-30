@@ -6,7 +6,7 @@
     Props
       result    { columns, rows, truncated, ms }
       words     openWords(), to find messages' conversations
-      onopen    ({ key, id }) → show that message in its conversation
+      onopen    ({ key or group, id }) → show that message in its conversation
 -->
 <script>
     import { describe, toTable } from "./lib/answer.js";
@@ -17,7 +17,7 @@
     const PAGE = 20;
     let asTable = $state(false);
     let limit = $state(PAGE);
-    let places = $state.raw(new Map()); // message id → handle key
+    let places = $state.raw(new Map()); // message id → { key } or { group }
 
     const answer = $derived(describe(result));
     const hasTable = $derived(answer.kind === "messages" || answer.kind === "ranking");
@@ -69,7 +69,7 @@
                 {#if m.extras.length || places.has(m.id)}
                     <p class="meta">
                         {#each m.extras as x (x.label)}<span>{x.label}: {x.text}</span>{/each}
-                        {#if places.has(m.id)}<button type="button" class="link" onclick={() => onopen({ key: places.get(m.id), id: m.id })}>See in conversation</button>{/if}
+                        {#if places.has(m.id)}<button type="button" class="link" onclick={() => onopen({ ...places.get(m.id), id: m.id })}>See in conversation</button>{/if}
                     </p>
                 {/if}
             </li>

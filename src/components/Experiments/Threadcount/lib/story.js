@@ -5,8 +5,8 @@
 //                 quiet; whoever sent it started it
 //   silence       the longest gap between two consecutive messages; whoever
 //                 sent the second one broke it
-//   laugh         "haha", "lol", 😂 and the like, within an hour of a message
-//                 from the other person, who gets the credit
+//   laugh         a Haha tapback, or "haha", "lol", 😂 and the like within an
+//                 hour of a message from the other person, who gets the credit
 //   in a row      messages from one of you with none from the other between
 //                 them, all in one conversation
 //   your words    words and short phrases you've both used, at a rate at
@@ -14,6 +14,7 @@
 //                 chats. With too little else to compare to, there are none.
 
 import { DAY_MS, perPerson } from "./stats.js";
+import { HAHA } from "./tapbacks.js";
 
 const HOUR_MS = 3_600_000;
 export const CONVERSATION_GAP_MS = 8 * HOUR_MS;
@@ -120,8 +121,33 @@ export const isLaugh = (text) => !!text && LAUGH.test(text);
 const LOVE = /(?<!(?:would|'d|to) )(?<!\p{L})(?:love (?:you|u|ya)|ily|ilysm)(?!\p{L})(?! (?:to|for|if)(?!\p{L}))/u;
 export const isLove = (text) => !!text && LOVE.test(words(text).join(" "));
 
+/** Messages per month, first to last, and the busiest one. rows: oldest first, at least one. */
+export function byMonth(rows) {
+	const monthIndex = (ms) => {
+		const d = new Date(ms);
+		return d.getFullYear() * 12 + d.getMonth();
+	};
+	const month0 = monthIndex(rows[0].ms);
+	const months = new Array(monthIndex(rows[rows.length - 1].ms) - month0 + 1).fill(0);
+	for (const r of rows) months[monthIndex(r.ms) - month0]++;
+	const index = months.reduce((best, n, i) => (n > months[best] ? i : best), 0);
+	return { months, busiest: { index, count: months[index], date: new Date(Math.floor((month0 + index) / 12), (month0 + index) % 12, 1) } };
+}
+
+/** The day with the most messages: { ms: its midnight, count }. */
+export function biggestDay(rows) {
+	const days = new Map();
+	for (const r of rows) {
+		const d = new Date(r.ms);
+		const day = +new Date(d.getFullYear(), d.getMonth(), d.getDate());
+		days.set(day, (days.get(day) || 0) + 1);
+	}
+	const [ms, count] = [...days].reduce((best, d) => (d[1] > best[1] ? d : best));
+	return { ms, count };
+}
+
 /**
- * @param {{ ms: number, mine: boolean, key: string, text: string | null }[]} rows  oldest first
+ * @param {{ ms: number, mine: boolean, key: string, text: string | null, taps?: object[] }[]} rows  oldest first
  * @param {string[]} keys  the person's handle keys
  * @param {{ now?: number }} [opts]
  * @returns the story, or null if there are no messages with them
@@ -135,12 +161,6 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 
 	const first = ours[0];
 	const last = ours[ours.length - 1];
-	const monthIndex = (ms) => {
-		const d = new Date(ms);
-		return d.getFullYear() * 12 + d.getMonth();
-	};
-	const month0 = monthIndex(first.ms);
-	const months = new Array(monthIndex(last.ms) - month0 + 1).fill(0);
 	const hours = new Array(24).fill(0);
 	const today = new Date(now);
 	const starts = { mine: 0, theirs: 0 };
@@ -149,7 +169,6 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 	let silence = null;
 	const laughs = { mine: 0, theirs: 0 }; // laughs each of you got
 	const love = { first: null, count: 0 };
-	const days = new Map(); // local date → count
 	const years = new Map(); // year → count
 	let run = 0;
 	let inARow = { count: 0, mine: false, ms: 0 };
@@ -157,19 +176,17 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 	ours.forEach((m, i) => {
 		const d = new Date(m.ms);
 		if (m.mine) sent++;
-		months[monthIndex(m.ms) - month0]++;
 		hours[d.getHours()]++;
 		const gap = i ? m.ms - ours[i - 1].ms : Infinity;
 		const prev = ours[i - 1];
 		if (prev && prev.mine !== m.mine && gap <= HOUR_MS && isLaugh(m.text)) laughs[prev.mine ? "mine" : "theirs"]++;
+		for (const t of m.taps ?? []) if (t.kind === HAHA && t.mine !== m.mine) laughs[m.mine ? "mine" : "theirs"]++;
 		if (isLove(m.text)) {
 			love.first ??= { ms: m.ms, mine: m.mine };
 			love.count++;
 		}
 		run = prev && prev.mine === m.mine && gap < CONVERSATION_GAP_MS ? run + 1 : 1;
 		if (run > inARow.count) inARow = { count: run, mine: m.mine, ms: m.ms };
-		const day = +new Date(d.getFullYear(), d.getMonth(), d.getDate());
-		days.set(day, (days.get(day) || 0) + 1);
 		years.set(d.getFullYear(), (years.get(d.getFullYear()) || 0) + 1);
 		if (gap >= CONVERSATION_GAP_MS) starts[m.mine ? "mine" : "theirs"]++;
 		if (i && (!silence || gap > silence.ms)) silence = { ms: gap, start: ours[i - 1].ms, end: m.ms, brokenByMe: m.mine };
@@ -181,8 +198,6 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		}
 	});
 
-	const busiest = months.reduce((best, n, i) => (n > months[best] ? i : best), 0);
-	const [bigDay, bigDayCount] = [...days].reduce((best, d) => (d[1] > best[1] ? d : best));
 	const peakHour = hours.reduce((best, n, i) => (n > hours[best] ? i : best), 0);
 	const [person] = perPerson(
 		{
@@ -200,8 +215,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		received: ours.length - sent,
 		first: { ms: first.ms, mine: first.mine, text: first.text },
 		last: last.ms,
-		months,
-		busiest: { index: busiest, count: months[busiest], date: new Date(Math.floor((month0 + busiest) / 12), (month0 + busiest) % 12, 1) },
+		...byMonth(ours),
 		silence: silence && { ...silence, days: Math.floor(silence.ms / DAY_MS) },
 		starts,
 		hours,
@@ -212,7 +226,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		laughs,
 		love,
 		inARow,
-		biggestDay: { ms: bigDay, count: bigDayCount },
+		biggestDay: biggestDay(ours),
 		years: [...years].map(([year, count]) => ({ year, count })),
 		words: yourWords(ours, others),
 		emoji: topEmoji(ours),

@@ -27,6 +27,13 @@ CREATE TABLE chat_members (        -- everyone in each conversation except the u
   chat_id INTEGER NOT NULL,
   handle TEXT NOT NULL,
   contact_name TEXT
+);
+CREATE TABLE tapbacks (            -- reactions to messages, as they stand now
+  message_id INTEGER NOT NULL,     -- messages.id of the message reacted to
+  is_from_me INTEGER NOT NULL,     -- 1: the user reacted
+  handle TEXT,                     -- who reacted; NULL when it's the user
+  contact_name TEXT,
+  reaction TEXT NOT NULL           -- 'love', 'like', 'dislike', 'laugh' (Haha), 'emphasize', 'question', 'sticker', or an emoji
 );`;
 
 // SQL functions the page registers. Described to the model; implemented in
@@ -49,6 +56,7 @@ Rules:
 - A person named by number or email: same_person(handle, '…'). A person named by name: contact_name LIKE '%name%'. "This person", "them" or "this number": selected_person(handle).
 - "Messages with" someone means their one-on-one chat (is_group = 0), both directions, unless the question mentions groups.
 - "How many times have I said X": SUM(count_word(text, 'X')). "How many messages mention X": COUNT(*) with text LIKE '%X%'.
+- In group chats a user's own message has a NULL handle, so to compare everyone use CASE WHEN is_from_me = 1 THEN 'You' ELSE COALESCE(contact_name, handle) END AS person. Reactions, tapbacks, hearts, Hahas: the tapbacks table; who received one is whoever sent messages.id = message_id.
 - Dates: sent_at is local time, so use date(sent_at), strftime('%Y', sent_at), strftime('%H', sent_at) and so on. "Today" is given with the question.
 - Name columns plainly with AS ("messages", "first_sent", "person"). The page lays results out by their column names, so keep to these:
   - Messages: id, sent_at, is_from_me, COALESCE(contact_name, handle) AS person, group_name, text, in that order, then anything else the question needs. Always the whole text, never shortened.

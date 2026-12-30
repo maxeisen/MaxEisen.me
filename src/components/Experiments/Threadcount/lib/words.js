@@ -1,5 +1,5 @@
 // The page's line to story.worker.js, which holds the words of every
-// one-on-one message: ask it something, get a promise. The story, the quiz,
+// message: ask it something, get a promise. The story, the quiz,
 // the conversation and Ask's "see in conversation" all share the one worker,
 // so the file's words are read once.
 
@@ -27,7 +27,7 @@ export function openWords(source) {
 	worker.postMessage(source.demo ? { type: "demo", now: source.now } : { type: "load", db: source.db, wal: source.wal });
 
 	return {
-		/** type: "story" | "quiz" | "conversation" | "locate" (see story.worker.js) */
+		/** type: "story", "groups", "conversation"… (see story.worker.js) */
 		ask(type, payload) {
 			if (failure) return Promise.reject(failure);
 			return new Promise((resolve, reject) => {

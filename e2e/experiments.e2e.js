@@ -131,3 +131,29 @@ test("threadcount shows a whole conversation, holds its place while scrolling, a
 	await talk.getByRole("button", { name: "Close conversation" }).click();
 	await expect(talk).toBeHidden();
 });
+
+test("threadcount gives a group chat its awards, with tapbacks in the conversation", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/experiments/threadcount?demo");
+	await page.getByRole("button", { name: "Play the awards" }).click();
+	const awards = page.getByRole("dialog", { name: "Group chats" });
+	await awards.getByRole("button", { name: "Next" }).click();
+	await awards.getByRole("button", { name: "Next" }).click();
+	await expect(awards.getByText("The Main Character")).toBeVisible();
+	await expect(awards.locator(".big")).toHaveText("Maya Okafor");
+	await awards.getByRole("button", { name: "Share" }).click();
+	await expect(page.getByLabel("Show names")).not.toBeChecked();
+	await page.getByRole("button", { name: "Close", exact: true }).click();
+	await awards.getByRole("button", { name: "Close story" }).click();
+
+	await page.getByRole("button", { name: "Read the conversation" }).nth(1).click();
+	const talk = page.getByRole("dialog", { name: "Conversation with Saturday Crew" });
+	await expect(talk.getByText(/messages, 5 people$/)).toBeVisible();
+	await expect(talk.locator(".sender").first()).toBeAttached();
+	const taps = talk.getByRole("button", { name: /^Tapbacks:/ }).last();
+	await taps.click();
+	await expect(taps).toHaveAttribute("aria-expanded", "true");
+	await talk.getByRole("button", { name: "Close conversation" }).click();
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	expect(overflow).toBeLessThanOrEqual(0);
+});

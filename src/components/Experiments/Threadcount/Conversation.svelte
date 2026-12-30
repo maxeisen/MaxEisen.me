@@ -1,5 +1,5 @@
 <!--
-    One person's whole one-on-one conversation, full screen: scroll it,
+    One whole conversation, with a person or a group, full screen: scroll it,
     search it, jump to a month.
 
     A thread can be hundreds of thousands of messages, so only a window of
@@ -8,13 +8,16 @@
 
     Props
       words    openWords()
-    Call open({ keys, name, id? }) to show someone; with a message's id it
-    opens there, otherwise at the latest.
+    Call open({ keys, name, id? }) for a person, or open({ group, name, people,
+    labelOf, id? }) for a group: its id, how many are in it, and what to call
+    whoever a handle key belongs to. With a message's id it opens there,
+    otherwise at the latest.
 -->
 <script>
     import { tick } from "svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import { stretch, monthStarts, search, highlight } from "./lib/conversation.js";
+    import { tally } from "./lib/tapbacks.js";
     import * as fmt from "./lib/format.js";
 
     let { words } = $props();
@@ -26,6 +29,9 @@
     let dialog = $state(null);
     let scroller = $state(null);
     let name = $state("");
+    let people = $state(0); // in a group; 0 one-on-one
+    let labelOf = $state.raw(() => "");
+    let detail = $state(-1); // the message whose tapbacks are spelled out
     let talk = $state.raw(null);
     let error = $state("");
     let from = $state(0);
@@ -40,9 +46,12 @@
     const months = $derived(talk ? monthStarts(talk.ms) : []);
     const years = $derived([...new Set(months.map((m) => m.year))]);
 
-    export async function open({ keys, name: who, id = null }) {
+    export async function open({ keys = [], group, name: who, people: count = 0, labelOf: label = () => who, id = null }) {
         const mine = ++opening;
         name = who;
+        people = count;
+        labelOf = label;
+        detail = -1;
         talk = null;
         error = "";
         query = "";
@@ -50,7 +59,7 @@
         from = to = 0;
         if (!dialog.open) dialog.showModal();
         try {
-            const result = await words.ask("conversation", { keys: [...keys] });
+            const result = await words.ask("conversation", group === undefined ? { keys: [...keys] } : { group });
             if (mine !== opening) return;
             talk = result;
             await tick();
@@ -167,7 +176,7 @@
     <header>
         <div class="who">
             <h2>{name}</h2>
-            {#if talk}<p>{fmt.int(total)} one-on-one message{total === 1 ? "" : "s"}</p>{/if}
+            {#if talk}<p>{fmt.int(total)} {people ? "" : "one-on-one "}message{total === 1 ? "" : "s"}{people ? `, ${people} people` : ""}</p>{/if}
         </div>
         <button type="button" class="close" onclick={() => dialog.close()} aria-label="Close conversation">✕</button>
         <div class="tools">
@@ -205,9 +214,21 @@
                 {#each shown as m (m.i)}
                     <li data-i={m.i} class:mine={m.mine} class:ends={m.endsCluster}>
                         {#if m.newDay}<h3>{day(m.ms)}</h3>{/if}
+                        {#if people && !m.mine && (m.startsCluster || m.newDay)}<span class="sender">{m.from ? labelOf(m.from) : "Someone"}</span>{/if}
                         <div class="bubble" class:marked={m.i === marked} class:note={m.text === null} title={time(m.ms)}>
-                            <span class="sr">{m.mine ? "You" : name}: </span>{#if m.text === null}{m.media ? "Photo, video or file" : "Message with no text"}{:else}{#each highlight(m.text, query) as part, p (p)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/if}
+                            <span class="sr">{m.mine ? "You" : people ? (m.from ? labelOf(m.from) : "Someone") : name}: </span>{#if m.text === null}{m.media ? "Photo, video or file" : "Message with no text"}{:else}{#each highlight(m.text, query) as part, p (p)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/if}
                         </div>
+                        {#if m.taps}
+                            {@const on = tally(m.taps, (k) => (k ? labelOf(k) : "Someone"))}
+                            <button
+                                type="button"
+                                class="taps num"
+                                aria-expanded={detail === m.i}
+                                aria-label="Tapbacks: {on.map((t) => `${t.emoji} ${t.who}`).join('; ')}"
+                                onclick={() => (detail = detail === m.i ? -1 : m.i)}
+                            >{#each on as t (t.emoji)}<span>{t.emoji}{t.count > 1 ? ` ${t.count}` : ""}</span>{/each}</button>
+                            {#if detail === m.i}<span class="time">{on.map((t) => `${t.emoji} ${t.who}`).join("  ·  ")}</span>{/if}
+                        {/if}
                         {#if m.media && m.text !== null}<span class="time">with an attachment</span>{/if}
                         {#if m.endsCluster}<span class="time num">{time(m.ms)}</span>{/if}
                     </li>
@@ -293,6 +314,24 @@
     .bubble.note { font-size: var(--font-sm); font-style: italic; background: none; border: 1px solid var(--border-strong); color: var(--text-2); }
     .bubble.marked { outline: 3px solid var(--tone-warn); outline-offset: 2px; }
     mark { border-radius: 3px; background: #ffd84d; color: #15130f; }
+    .sender { margin: var(--space-1) 13px 3px; font-size: var(--font-xs); font-weight: var(--weight-medium); color: var(--text-2); }
+    /* Tucked under the bubble's edge, as in Messages. */
+    .taps {
+        position: relative;
+        display: inline-flex;
+        gap: 6px;
+        min-width: 0;
+        height: 26px;
+        align-items: center;
+        margin: -7px 10px 2px;
+        padding: 0 9px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-pill);
+        background: var(--surface);
+        font-size: var(--font-xs);
+        line-height: 1;
+    }
+    .taps:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .time { margin: 3px 6px 0; font-size: var(--font-2xs); color: var(--text-3); }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

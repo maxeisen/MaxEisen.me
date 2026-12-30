@@ -1,33 +1,36 @@
 <!--
-    threadcount's story: you and one person, as a row of cards to swipe
-    through (lib/storyCards.js) or play full screen (StoryPlayer), each of which can be shared as a picture
-    (lib/shareImage.js).
+    threadcount's story, about you and one person or about a group: a row of
+    cards to swipe through or play full screen (StoryPlayer), each of which
+    can be shared as a picture (lib/shareImage.js). When there's enough to
+    play with, there's a quiz too (Quiz).
 
-    When there's enough to play with, there's a quiz too (Quiz).
-
-    A picture leaves out the person's name and anything quoted from a message
-    until each is ticked, and is previewed before it goes anywhere.
+    A picture leaves out names and anything quoted from a message until each
+    is ticked, and is previewed before it goes anywhere.
 
     Props
-      words     openWords(): where the story and quiz come from
-      keys      handle keys of the person
-      name      their name, or their number if there's no contact for them
-      named     whether `name` is a name (a number is never put in a picture)
-      people    [{ i, label }] for the picker; selected, onselect(i)
-      onread()  opens the whole conversation
-      now       the page's idea of now
+      title, intro, play   the heading, the line under it, the play button
+      pick       the picker's label; choices [{ value, label }], selected, onselect(value)
+      subject    a string that changes when the story should be told again
+      load       () => Promise of the story
+      loadQuiz   () => Promise of quiz rounds
+      toCards    (story, withNames, picture) => cards; picture when they're to be shared
+      namesLabel what to call the names tick box, or null if there are none to show
+      nameOf     (person) => a name, for the quiz
+      quizIntro  the quiz's one-line introduction
+      onread()   opens the whole conversation
 -->
 <script>
+    import { untrack } from "svelte";
     import Card from "../../../lib/ui/Card.svelte";
     import Button from "../../../lib/ui/Button.svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import StoryFigure from "./StoryFigure.svelte";
     import StoryPlayer from "./StoryPlayer.svelte";
     import Quiz from "./Quiz.svelte";
-    import { storyCards, quizCard } from "./lib/storyCards.js";
+    import { quizCard } from "./lib/storyCards.js";
     import { drawCard, WIDTH, HEIGHT } from "./lib/shareImage.js";
 
-    let { words, keys, name, named = false, people, selected, onselect, onread, now } = $props();
+    let { title, intro, play, pick, choices, selected, onselect, subject, load, loadQuiz, toCards, namesLabel = null, nameOf, quizIntro, onread } = $props();
 
     // --- the story --------------------------------------------------------------
     let story = $state.raw(null);
@@ -36,30 +39,31 @@
     let player = $state(null);
     let quiz = $state(null);
 
-    // A string, so new arrays with the same keys don't ask again.
-    const keyList = $derived(keys.join("\n"));
     let asked = 0;
     $effect(() => {
-        const mine = ++asked;
-        const of = { keys: keyList.split("\n"), now };
-        story = null; // never one person's story under another's name
-        rounds = [];
-        error = "";
-        words.ask("story", of).then(
-            (s) => mine === asked && (story = s),
-            (err) => mine === asked && (error = err.message),
-        );
-        askQuiz(of.keys);
+        subject;
+        untrack(() => {
+            const mine = ++asked;
+            story = null; // never one story under another's name
+            rounds = [];
+            showName = false;
+            error = "";
+            load().then(
+                (s) => mine === asked && (story = s),
+                (err) => mine === asked && (error = err.message),
+            );
+            askQuiz();
+        });
     });
-    function askQuiz(of = keyList.split("\n")) {
+    function askQuiz() {
         const mine = asked;
-        words.ask("quiz", { keys: of }).then(
+        loadQuiz().then(
             (r) => mine === asked && (rounds = r),
             () => {}, // the story says what went wrong
         );
     }
 
-    const cards = $derived(story ? storyCards(story, { name, now }) : []);
+    const cards = $derived(story ? toCards(story, true) : []);
 
     // --- moving through it --------------------------------------------------------
     let track = $state(null);
@@ -88,17 +92,16 @@
     let canvas = $state(null);
     let sharing = $state(null); // the id of the card being shared
     let quizResult = $state.raw(null); // { score, rounds }, while sharing "quiz"
-    let showName = $state(false);
+    let showName = $state(false); // kept from one card to the next, until the story changes
     let showWords = $state(false);
     let picture = $state.raw(null); // File
     let shareError = $state("");
 
-    const shared = $derived(sharing === "quiz" ? quizCard(quizResult.score, quizResult.rounds) : sharing && story ? storyCards(story, { name: showName && named ? name : null, now }).find((c) => c.id === sharing) : null);
+    const shared = $derived(sharing === "quiz" ? quizCard(quizResult.score, quizResult.rounds) : sharing && story ? toCards(story, showName && !!namesLabel, true).find((c) => c.id === sharing) : null);
     const hasWords = $derived(!!(shared?.quote || shared?.chips));
     const canShare = $derived(!!picture && !!navigator.canShare?.({ files: [picture] }));
 
     function openShare(id) {
-        showName = false;
         showWords = false;
         shareError = "";
         sharing = id;
@@ -145,12 +148,12 @@
     const pickerId = `${Math.random().toString(36).slice(2, 9)}-story`;
 </script>
 
-<Card title="Your story">
+<Card {title}>
     {#snippet aside()}
         <label class="picker" for={pickerId}>
-            <span>You and</span>
+            <span>{pick}</span>
             <select id={pickerId} value={selected} onchange={(e) => onselect(Number(e.currentTarget.value))}>
-                {#each people as p (p.i)}<option value={p.i}>{p.label}</option>{/each}
+                {#each choices as c (c.value)}<option value={c.value}>{c.label}</option>{/each}
             </select>
         </label>
     {/snippet}
@@ -159,13 +162,13 @@
         <p class="error" role="alert">{error}</p>
     {:else if !story}
         <p class="status" role="status">
-            <Spinner size={16} stroke={2} /> Reading your story…
+            <Spinner size={16} stroke={2} /> Reading the messages…
         </p>
     {:else}
         <div class="lead">
-            <p>{cards.length} cards on you and {name}, from the first message on.</p>
+            <p>{intro}</p>
             <div class="actions">
-                <Button onclick={() => player.open()}>▶ Play the story</Button>
+                <Button onclick={() => player.open()}>▶ {play}</Button>
                 <Button variant="ghost" onclick={onread}>Read the conversation</Button>
                 {#if rounds.length}<Button variant="ghost" onclick={() => quiz.open()}>Who said it?</Button>{/if}
             </div>
@@ -195,13 +198,14 @@
 </Card>
 
 {#if cards.length}
-    <StoryPlayer bind:this={player} {cards} hasQuiz={rounds.length > 0} onshare={openShare} onquiz={() => quiz.open()} />
+    <StoryPlayer bind:this={player} label={title} {cards} hasQuiz={rounds.length > 0} onshare={openShare} onquiz={() => quiz.open()} />
 {/if}
 {#if rounds.length}
     <Quiz
         bind:this={quiz}
         {rounds}
-        {name}
+        {nameOf}
+        intro={quizIntro}
         onagain={() => askQuiz()}
         onshare={(score, total) => {
             quizResult = { score, rounds: total };
@@ -213,7 +217,7 @@
 <dialog bind:this={dialog} onclose={() => (sharing = null)} aria-label="Share this card">
     <div role="img" aria-label="Preview of the picture"><canvas bind:this={canvas} width={WIDTH} height={HEIGHT}></canvas></div>
     <div class="options">
-        {#if named && sharing !== "quiz"}<label><input type="checkbox" bind:checked={showName} /> Show their name</label>{/if}
+        {#if namesLabel && sharing !== "quiz"}<label><input type="checkbox" bind:checked={showName} /> {namesLabel}</label>{/if}
         {#if hasWords}<label><input type="checkbox" bind:checked={showWords} /> Show words from your messages</label>{/if}
         <p class="hint">The picture is made in this tab and goes only where you send it.</p>
         {#if shareError}<p class="error" role="alert">{shareError}</p>{/if}
