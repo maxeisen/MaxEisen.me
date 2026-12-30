@@ -71,9 +71,11 @@ export function checkSql(sql) {
 export function createQueryDb(sqlite3, { rows, members = [], tapbacks = [] }) {
 	const db = new sqlite3.oo1.DB(":memory:", "c");
 	let selected = new Set();
+	let selectedChats = new Set();
 
 	db.createFunction({ name: "same_person", arity: 2, deterministic: true, xFunc: (_ctx, a, b) => (samePerson(a, b) ? 1 : 0) });
 	db.createFunction({ name: "selected_person", arity: 1, xFunc: (_ctx, h) => (h != null && selected.has(handleKey(h)) ? 1 : 0) });
+	db.createFunction({ name: "selected_group", arity: 1, xFunc: (_ctx, chat) => (chat != null && selectedChats.has(Number(chat)) ? 1 : 0) });
 	db.createFunction({ name: "count_word", arity: 2, deterministic: true, xFunc: (_ctx, text, word) => countWord(text, word) });
 	db.createFunction({ name: "handle_key", arity: 1, deterministic: true, xFunc: (_ctx, h) => handleKey(h) });
 
@@ -115,9 +117,10 @@ export function createQueryDb(sqlite3, { rows, members = [], tapbacks = [] }) {
 
 		/**
 		 * Fill in contact_name from a contacts file: pairs of [handleKey, name].
-		 * Pass [] to clear them.
+		 * Pass [] to clear them. groups: [chat_id, what the page calls that
+		 * group], so one without a name can be asked about and recognized.
 		 */
-		setNames(pairs) {
+		setNames(pairs, groups = []) {
 			db.exec("PRAGMA query_only = 0");
 			try {
 				db.transaction(() => {
@@ -134,6 +137,12 @@ export function createQueryDb(sqlite3, { rows, members = [], tapbacks = [] }) {
 						UPDATE tapbacks SET contact_name = (SELECT name FROM temp.names WHERE key = handle_key(tapbacks.handle));
 						DROP TABLE temp.names;
 					`);
+					const group = db.prepare("UPDATE messages SET group_name = ? WHERE chat_id = ? AND is_group = 1");
+					try {
+						for (const [chat, name] of groups) group.bind([name, chat]).stepReset();
+					} finally {
+						group.finalize();
+					}
 				});
 			} finally {
 				db.exec("PRAGMA query_only = 1");
@@ -144,14 +153,16 @@ export function createQueryDb(sqlite3, { rows, members = [], tapbacks = [] }) {
 		 * Run one read-only query.
 		 *
 		 * @param {string} sql
-		 * @param {{ selected?: string[], maxRows?: number }} [opts]
-		 *   selected: handle keys of the person picked on the page
+		 * @param {{ selected?: string[], selectedChats?: number[], maxRows?: number }} [opts]
+		 *   selected: handle keys of the person picked on the page;
+		 *   selectedChats: chat ids of the group picked
 		 * @returns {{ columns: string[], rows: any[][], truncated: boolean, ms: number }}
 		 */
-		run(sql, { selected: keys = [], maxRows = MAX_ROWS } = {}) {
+		run(sql, { selected: keys = [], selectedChats: chats = [], maxRows = MAX_ROWS } = {}) {
 			const problem = checkSql(sql);
 			if (problem) throw new Error(problem);
 			selected = new Set(keys);
+			selectedChats = new Set(chats);
 			const started = performance.now();
 			const stmt = db.prepare(sql);
 			try {

@@ -7,17 +7,19 @@
       result    { columns, rows, truncated, ms }
       words     openWords(), to find messages' conversations
       onopen    ({ key or group, id }) → show that message in its conversation
+      labelOf   (handle key) => a name, for tapbacks
 -->
 <script>
     import { describe, toTable } from "./lib/answer.js";
+    import Tapbacks from "./Tapbacks.svelte";
     import * as fmt from "./lib/format.js";
 
-    let { result, words, onopen } = $props();
+    let { result, words, onopen, labelOf } = $props();
 
     const PAGE = 20;
     let asTable = $state(false);
     let limit = $state(PAGE);
-    let places = $state.raw(new Map()); // message id → { key } or { group }
+    let places = $state.raw(new Map()); // message id → { key } or { group }, and its taps
 
     const answer = $derived(describe(result));
     const hasTable = $derived(answer.kind === "messages" || answer.kind === "ranking");
@@ -66,10 +68,11 @@
                     {#if m.when}<span>{m.when}</span>{/if}
                 </p>
                 <div class="bubble" class:note={m.text === null}>{m.text ?? "No text, only an attachment"}</div>
+                {#if places.get(m.id)?.taps}<Tapbacks taps={places.get(m.id).taps} {labelOf} />{/if}
                 {#if m.extras.length || places.has(m.id)}
                     <p class="meta">
                         {#each m.extras as x (x.label)}<span>{x.label}: {x.text}</span>{/each}
-                        {#if places.has(m.id)}<button type="button" class="link" onclick={() => onopen({ ...places.get(m.id), id: m.id })}>See in conversation</button>{/if}
+                        {#if places.has(m.id)}<button type="button" class="link" onclick={() => onopen({ key: places.get(m.id).key, group: places.get(m.id).group, id: m.id })}>See in conversation</button>{/if}
                     </p>
                 {/if}
             </li>

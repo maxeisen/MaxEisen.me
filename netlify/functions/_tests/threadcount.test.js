@@ -64,13 +64,14 @@ describe("threadcount function", () => {
 
 	it("sends only the question, with the schema, and returns the SQL", async () => {
 		const calls = stubOpenAI();
-		const res = await ask({ question: "how many messages?", today: "2026-12-17", hasSelected: true });
+		const res = await ask({ question: "how many messages?", today: "2026-12-17", hasSelected: true, hasGroup: true });
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ sql: "SELECT COUNT(*) AS messages FROM messages", explanation: "How many messages you have.", questionsLeft: 199 });
 		const req = calls[0].body;
 		expect(req.model).toBe(DEFAULT_MODEL);
 		expect(req.reasoning).toEqual({ effort: "low" });
 		expect(req.store).toBe(false);
+		expect(JSON.stringify(req.input)).toContain("A group chat is picked");
 		expect(req.text.format).toMatchObject({ type: "json_schema", strict: true });
 		expect(req.instructions).toContain("CREATE TABLE messages");
 		expect(req.input).toContain("Question: how many messages?");

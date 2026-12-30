@@ -162,6 +162,7 @@ export function makeDemo(now) {
 			{
 				id: 1,
 				name: "Saturday Crew",
+				chats: [1],
 				members: CREW.filter((c) => c.id).map((c) => handleKey(c.id)),
 				rows: all.flatMap(({ ms, mine, key, text, who, taps }, i) => (who < 0 ? [{ id: i + 1, ms, mine, key, text, media: false, ...(taps?.length ? { taps } : {}) }] : [])),
 			},

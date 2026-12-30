@@ -27,15 +27,16 @@ export function conversation(ours, { group = false } = {}) {
 
 /**
  * Which conversation each message is in: [id, { key }] with a person,
- * [id, { group }] in a group. Ids come from a query the user can edit, so one
+ * [id, { group }] in a group, plus its taps if it has any. Ids come from a query the user can edit, so one
  * counts only if its text matches.
  */
 export function locate({ direct, groups }, messages) {
 	const wanted = new Map(messages.map((m) => [m.id, m.text ?? null]));
 	const found = [];
 	const is = (r) => wanted.has(r.id) && wanted.get(r.id) === r.text;
-	for (const r of direct) if (is(r)) found.push([r.id, { key: r.key }]);
-	for (const g of groups) for (const r of g.rows) if (is(r)) found.push([r.id, { group: g.id }]);
+	const add = (r, place) => found.push([r.id, r.taps ? { ...place, taps: r.taps } : place]);
+	for (const r of direct) if (is(r)) add(r, { key: r.key });
+	for (const g of groups) for (const r of g.rows) if (is(r)) add(r, { group: g.id });
 	return found;
 }
 

@@ -17,7 +17,7 @@
     import { tick } from "svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import { stretch, monthStarts, search, highlight } from "./lib/conversation.js";
-    import { tally } from "./lib/tapbacks.js";
+    import Tapbacks from "./Tapbacks.svelte";
     import * as fmt from "./lib/format.js";
 
     let { words } = $props();
@@ -31,7 +31,6 @@
     let name = $state("");
     let people = $state(0); // in a group; 0 one-on-one
     let labelOf = $state.raw(() => "");
-    let detail = $state(-1); // the message whose tapbacks are spelled out
     let talk = $state.raw(null);
     let error = $state("");
     let from = $state(0);
@@ -51,7 +50,6 @@
         name = who;
         people = count;
         labelOf = label;
-        detail = -1;
         talk = null;
         error = "";
         query = "";
@@ -218,17 +216,7 @@
                         <div class="bubble" class:marked={m.i === marked} class:note={m.text === null} title={time(m.ms)}>
                             <span class="sr">{m.mine ? "You" : people ? (m.from ? labelOf(m.from) : "Someone") : name}: </span>{#if m.text === null}{m.media ? "Photo, video or file" : "Message with no text"}{:else}{#each highlight(m.text, query) as part, p (p)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/if}
                         </div>
-                        {#if m.taps}
-                            {@const on = tally(m.taps, (k) => (k ? labelOf(k) : "Someone"))}
-                            <button
-                                type="button"
-                                class="taps num"
-                                aria-expanded={detail === m.i}
-                                aria-label="Tapbacks: {on.map((t) => `${t.emoji} ${t.who}`).join('; ')}"
-                                onclick={() => (detail = detail === m.i ? -1 : m.i)}
-                            >{#each on as t (t.emoji)}<span>{t.emoji}{t.count > 1 ? ` ${t.count}` : ""}</span>{/each}</button>
-                            {#if detail === m.i}<span class="time">{on.map((t) => `${t.emoji} ${t.who}`).join("  ·  ")}</span>{/if}
-                        {/if}
+                        {#if m.taps}<Tapbacks taps={m.taps} {labelOf} />{/if}
                         {#if m.media && m.text !== null}<span class="time">with an attachment</span>{/if}
                         {#if m.endsCluster}<span class="time num">{time(m.ms)}</span>{/if}
                     </li>
@@ -315,23 +303,6 @@
     .bubble.marked { outline: 3px solid var(--tone-warn); outline-offset: 2px; }
     mark { border-radius: 3px; background: #ffd84d; color: #15130f; }
     .sender { margin: var(--space-1) 13px 3px; font-size: var(--font-xs); font-weight: var(--weight-medium); color: var(--text-2); }
-    /* Tucked under the bubble's edge, as in Messages. */
-    .taps {
-        position: relative;
-        display: inline-flex;
-        gap: 6px;
-        min-width: 0;
-        height: 26px;
-        align-items: center;
-        margin: -7px 10px 2px;
-        padding: 0 9px;
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-pill);
-        background: var(--surface);
-        font-size: var(--font-xs);
-        line-height: 1;
-    }
-    .taps:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .time { margin: 3px 6px 0; font-size: var(--font-2xs); color: var(--text-3); }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

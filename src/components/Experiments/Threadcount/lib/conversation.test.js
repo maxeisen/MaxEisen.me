@@ -52,6 +52,6 @@ describe("search", () => {
 
 describe("locate", () => {
 	it("finds a message only if its words match", () => {
-		expect(locate({ direct: rows, groups: [{ id: 9, rows: [{ id: 6, text: null }] }] }, [{ id: 3, text: "it's tomorrow" }, { id: 5, text: "not this" }, { id: 6, text: null }, { id: 99, text: "x" }])).toEqual([[3, { key: "a2" }], [6, { group: 9 }]]);
+		expect(locate({ direct: rows, groups: [{ id: 9, rows: [{ id: 6, text: null, taps: [{ kind: 0 }] }] }] }, [{ id: 3, text: "it's tomorrow" }, { id: 5, text: "not this" }, { id: 6, text: null }, { id: 99, text: "x" }])).toEqual([[3, { key: "a2" }], [6, { group: 9, taps: [{ kind: 0 }] }]]);
 	});
 });

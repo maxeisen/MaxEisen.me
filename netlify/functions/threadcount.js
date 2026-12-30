@@ -5,7 +5,7 @@
 //
 //   GET   password check (no model call)
 //         → 200 { ok, role, questionsLeft, paused } | 401
-//   POST  JSON { question, today?, hasSelected?, retry?: { sql, error } }
+//   POST  JSON { question, today?, hasSelected?, hasGroup?, retry?: { sql, error } }
 //         header x-threadcount-password
 //         → 200 { sql, explanation, questionsLeft }
 //         → 400 bad question | 401 | 429 { error: "daily_limit" } | 503 paused / not configured | 502 model failed
@@ -75,7 +75,7 @@ export default async function handler(req) {
 			model,
 			...(isReasoningModel(model) ? { reasoning: { effort: "low" } } : {}),
 			instructions: INSTRUCTIONS,
-			input: questionPrompt({ question, today: String(body.today || ""), hasSelected: body.hasSelected === true, retry }),
+			input: questionPrompt({ question, today: String(body.today || ""), hasSelected: body.hasSelected === true, hasGroup: body.hasGroup === true, retry }),
 			text: { format: REPLY_FORMAT },
 			store: false,
 			max_output_tokens: 4000,
