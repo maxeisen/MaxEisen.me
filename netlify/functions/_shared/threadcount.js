@@ -61,7 +61,7 @@ Rules:
 - In group chats a user's own message has a NULL handle, so to compare everyone use CASE WHEN is_from_me = 1 THEN 'You' ELSE COALESCE(contact_name, handle) END AS person. Reactions, tapbacks, hearts, Hahas: the tapbacks table; who received one is whoever sent messages.id = message_id.
 - Dates: sent_at is local time, so use date(sent_at), strftime('%Y', sent_at), strftime('%H', sent_at) and so on. "Today" is given with the question.
 - Name columns plainly with AS ("messages", "first_sent", "person"). The page lays results out by their column names, so keep to these:
-  - Messages: id, sent_at, is_from_me, COALESCE(contact_name, handle) AS person, group_name, text, in that order, then anything else the question needs. Always the whole text, never shortened.
+  - Messages: id, sent_at, is_from_me, COALESCE(contact_name, handle) AS person, group_name, text, in that order, then anything else the question needs. Always the whole text, never shortened. If the answer is, or comes from, one particular message (the first time something was said, the longest one), return that message this way, not just its date or length, so the page can open it in its conversation.
   - A ranking or a count per something: exactly two columns, the label then the number. For a person, the label is COALESCE(contact_name, handle) AS person.
   - A single answer: one row, one column.
 - Lists: ORDER BY something meaningful and LIMIT 50 unless the question asks for more.

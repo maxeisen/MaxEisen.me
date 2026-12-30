@@ -30,6 +30,18 @@ describe("buildStory", () => {
 		expect(buildStory(rows, ["nobody"])).toBeNull();
 	});
 
+	it("keeps the id of each message it points to", () => {
+		const withIds = rows.map((r, i) => ({ ...r, id: 100 + i }));
+		const t = buildStory(withIds, ["a"], { now: NOW });
+		expect(t.first.id).toBe(100);
+		expect(t.biggestDay.id).toBe(100);
+		expect(t.streak.id).toBe(100); // the first day you both wrote
+		expect(t.silence.id).toBe(105); // the one that broke it
+		expect(t.onThisDay.id).toBe(106); // the one quoted, not the wordless one before it
+		const run = [1, 2, 3, 4, 5].map((n) => ({ ...row(at(2026, 1, 1, 9, n), true), id: n }));
+		expect(buildStory(run, ["a"], { now: NOW }).inARow).toMatchObject({ count: 5, id: 1 });
+	});
+
 	it("starts a conversation after eight quiet hours", () => {
 		expect(s.starts).toEqual({ mine: 1, theirs: 3 });
 	});

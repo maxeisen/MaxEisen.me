@@ -4,7 +4,7 @@
 // so the file's words are read once.
 
 /**
- * @param {{ demo: true, now: number } | { db: File, wal: File | null }} source
+ * @param {{ demo: true, now: number } | { db: File | Uint8Array, wal: Uint8Array | null }} source
  */
 export function openWords(source) {
 	const worker = new Worker(new URL("./story.worker.js", import.meta.url), { type: "module" });

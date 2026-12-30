@@ -8,17 +8,22 @@
     Options:
       - styleWindow: object of extra CSS to apply to the .modal-window
       - onOpen / onClose: lifecycle callbacks
+      - label: what to call the window, for screen readers
+      - flush: no padding, and the content does its own scrolling
+
+    `close()` in the same context closes whatever's open.
 
     Also defines a small set of shared modal-body classes as :global() so
     each content modal doesn't have to redefine its own title / subtitle /
     description styles.
 -->
 <script>
-	import { setContext } from 'svelte';
+	import { setContext, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import CloseButton from './CloseButton.svelte';
 	let { children } = $props();
-	let current = $state(null);
+	let current = $state.raw(null);
+	let windowEl = $state(null);
 	let previousHtmlOverflow = '';
 
 	$effect(() => {
@@ -33,17 +38,38 @@
 
 		const handleKeydown = (e) => {
 			if (e.key === 'Escape') close();
+			else if (e.key === 'Tab') keepFocusIn(e);
 		};
+		const focusedBefore = document.activeElement;
+		tick().then(() => {
+			if (windowEl && !windowEl.contains(document.activeElement)) windowEl.focus({ preventScroll: true });
+		});
 		window.addEventListener('keydown', handleKeydown);
 		return () => {
 			window.removeEventListener('keydown', handleKeydown);
 			document.documentElement.style.overflow = previousHtmlOverflow;
+			if (focusedBefore?.isConnected) focusedBefore.focus?.({ preventScroll: true });
 		};
 	});
+
+	/** Tab goes round the window rather than out to the page behind it. */
+	function keepFocusIn(e) {
+		const all = [...(windowEl?.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex="0"]') ?? [])]
+			.filter((el) => !el.disabled && el.offsetParent !== null);
+		if (!all.length) return;
+		const at = document.activeElement;
+		const outside = !windowEl.contains(at) || at === windowEl;
+		if (e.shiftKey ? outside || at === all[0] : at === all[all.length - 1] || !windowEl.contains(at)) {
+			e.preventDefault();
+			all[e.shiftKey ? all.length - 1 : 0].focus();
+		}
+	}
 
 	function open(Component, props = {}, options = {}) {
 		const {
 			styleWindow = {},
+			label,
+			flush = false,
 			onOpen,
 			onClose: onCloseCallback
 		} = options;
@@ -52,6 +78,8 @@
 			Component,
 			props,
 			styleWindow,
+			label,
+			flush,
 			onCloseCallback
 		};
 		onOpen?.();
@@ -62,7 +90,7 @@
 		current = null;
 	}
 
-	setContext('simple-modal', { open });
+	setContext('simple-modal', { open, close });
 </script>
 
 {@render children?.()}
@@ -80,6 +108,9 @@
 	>
 		<div
 			class="modal-window"
+			class:flush={current.flush}
+			bind:this={windowEl}
+			aria-label={current.label}
 			style={Object.entries(current.styleWindow || {}).map(([k, v]) => `${k}: ${v}`).join('; ')}
 			role="dialog"
 			aria-modal="true"
@@ -121,6 +152,7 @@
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-pop);
 	}
+	.modal-window:focus { outline: none; }
 	.modal-content {
 		flex: 1 1 auto;
 		min-height: 0;
@@ -128,6 +160,7 @@
 		overscroll-behavior: contain;
 		padding: var(--space-6) var(--space-5) var(--space-5);
 	}
+	.flush .modal-content { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 
 	/* ===================================================================
 	   Shared modal-body classes, :global() so any modal mounted via

@@ -43,8 +43,11 @@ test("threadcount is listed and waits for a file, without reading anything", asy
 	await page.goto("/experiments/threadcount");
 	await expect(page).toHaveTitle("threadcount — Experiments — Max Eisen");
 	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
-	await expect(page.getByText("~/Library/Messages", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
+	await page.getByRole("tab", { name: "This Mac" }).click();
+	const picker = page.waitForEvent("filechooser");
+	await page.getByRole("button", { name: "Copy location and choose files" }).click();
+	expect((await picker).isMultiple()).toBe(true);
 });
 
 test("threadcount fits a phone", async ({ page }) => {
@@ -59,7 +62,9 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	await page.setViewportSize({ width: 360, height: 800 });
 	await page.goto("/experiments/threadcount");
 	await page.getByRole("button", { name: "Try it with sample data" }).click();
-	await expect(page.getByText("Sample data: these people and messages are made up.")).toBeVisible();
+	await expect(page.getByText(/made-up messages/)).toBeVisible();
+	await expect(page.getByRole("tab")).toHaveText(["Overview", "People", "Groups"]);
+	await page.getByRole("tab", { name: "People" }).click();
 	await expect(page.getByRole("heading", { name: "Where it started" })).toBeVisible();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
@@ -72,7 +77,7 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	await page.getByRole("button", { name: "Save picture" }).click();
 	expect((await download).suggestedFilename()).toBe("threadcount-first.png");
 	await page.getByRole("button", { name: "Close" }).click();
-	await expect(page.getByRole("dialog")).toBeHidden();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 
 	// Play it through to the end, which leads on to the quiz.
 	await page.getByRole("button", { name: "Play the story" }).click();
@@ -91,15 +96,18 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	}
 	await expect(quiz.getByText(/\d out of 8/)).toBeVisible();
 	await quiz.getByRole("button", { name: "Done" }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe(""); // the page scrolls again
 
 	await page.getByRole("button", { name: "Use my own messages" }).click();
-	await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
 });
 
 test("threadcount shows a whole conversation, holds its place while scrolling, and searches it", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
 	await page.goto("/experiments/threadcount?demo");
-	await page.getByRole("button", { name: "Read the conversation" }).first().click();
+	await page.getByRole("tab", { name: "People" }).click();
+	await page.getByRole("button", { name: "Read the conversation" }).click();
 	const talk = page.getByRole("dialog", { name: /^Conversation with/ });
 	const list = talk.getByRole("region", { name: "Messages" });
 	await expect(list.locator("li").first()).toBeVisible();
@@ -128,15 +136,16 @@ test("threadcount shows a whole conversation, holds its place while scrolling, a
 	await expect(talk.getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 }); // jumping moves the list, not the dialog
 	await talk.getByRole("button", { name: "Older match" }).click();
 	await expect(talk.getByRole("status")).toHaveText(/^2 of \d+$/);
-	await talk.getByRole("button", { name: "Close conversation" }).click();
+	await talk.getByRole("button", { name: "Close", exact: true }).click();
 	await expect(talk).toBeHidden();
 });
 
 test("threadcount gives a group chat its awards, with tapbacks in the conversation", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
 	await page.goto("/experiments/threadcount?demo");
+	await page.getByRole("tab", { name: "Groups" }).click();
 	await page.getByRole("button", { name: "Play the awards" }).click();
-	const awards = page.getByRole("dialog", { name: "Group chats" });
+	const awards = page.getByRole("dialog", { name: "Group awards" });
 	await awards.getByRole("button", { name: "Next" }).click();
 	await awards.getByRole("button", { name: "Next" }).click();
 	await expect(awards.getByText("The Main Character")).toBeVisible();
@@ -146,14 +155,69 @@ test("threadcount gives a group chat its awards, with tapbacks in the conversati
 	await page.getByRole("button", { name: "Close", exact: true }).click();
 	await awards.getByRole("button", { name: "Close story" }).click();
 
-	await page.getByRole("button", { name: "Read the conversation" }).nth(1).click();
+	await page.getByRole("button", { name: "Read the conversation" }).click();
 	const talk = page.getByRole("dialog", { name: "Conversation with Saturday Crew" });
 	await expect(talk.getByText(/messages, 5 people$/)).toBeVisible();
 	await expect(talk.locator(".sender").first()).toBeAttached();
 	const taps = talk.getByRole("button", { name: /^Tapbacks:/ }).last();
 	await taps.click();
 	await expect(taps).toHaveAttribute("aria-expanded", "true");
-	await talk.getByRole("button", { name: "Close conversation" }).click();
+	await talk.getByRole("button", { name: "Close", exact: true }).click();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("threadcount on a phone offers the link and the sample, not a file", async ({ browser }) => {
+	const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 800 } });
+	const page = await context.newPage();
+	await page.goto("/experiments/threadcount");
+	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
+	await expect(page.getByRole("button", { name: /choose file/ })).toHaveCount(0);
+	await page.getByRole("button", { name: "Try it with sample data" }).click();
+	await page.getByRole("button", { name: /^Maya Okafor/ }).click(); // from the overview to their story
+	await expect(page.getByRole("tab", { name: "People" })).toHaveAttribute("aria-selected", "true");
+	await context.close();
+});
+
+test("threadcount opens the message behind a card or a quiz answer, and comes back to the quiz", async ({ page }) => {
+	await page.goto("/experiments/threadcount?demo");
+	await page.getByRole("tab", { name: "People" }).click();
+	const card = page.locator(".panel", { hasText: "Where it started" });
+	const quote = await card.locator("blockquote").textContent();
+	await card.getByRole("button", { name: /^See in conversation/ }).click();
+	const marked = page.getByRole("dialog", { name: /^Conversation with/ }).locator(".marked");
+	await expect(marked).toBeInViewport();
+	await expect(marked).toContainText(quote);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	await page.getByRole("button", { name: "Who said it?" }).click();
+	const quiz = page.getByRole("dialog", { name: "Who said it?" });
+	await quiz.getByRole("button", { name: "Start" }).click();
+	await expect(quiz.getByRole("button", { name: "See in conversation" })).toHaveCount(0); // not before guessing
+	await quiz.locator(".choices button").first().click();
+	const said = await quiz.locator("blockquote").textContent();
+	const result = await quiz.getByRole("status").textContent();
+	await quiz.getByRole("button", { name: "See in conversation" }).click();
+	await expect(marked).toContainText(said);
+	await page.getByRole("button", { name: "Back to the quiz" }).click();
+	await expect(quiz.getByRole("status")).toHaveText(result);
+	await expect(quiz.locator("blockquote")).toHaveText(said);
+	await quiz.getByRole("button", { name: "Stop" }).click();
+
+	await page.getByRole("tab", { name: "Groups" }).click();
+	const hit = page.locator(".panel", { hasText: "The Greatest Hit" });
+	const hitText = await hit.locator("blockquote").textContent();
+	await hit.getByRole("button", { name: /^See in conversation/ }).click();
+	await expect(marked).toContainText(hitText);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	// A big day opens at its first message.
+	const peak = page.locator(".panel", { hasText: "Peak group chat" });
+	const [, day] = (await peak.locator(".line").textContent()).match(/biggest day was (\w+ \d+), /);
+	await peak.getByRole("button", { name: /^See the biggest day/ }).click();
+	const heading = await page.locator("li:has(.marked) h3").textContent();
+	expect(heading).toContain(day.split(" ")[1]);
+	await expect(marked).toBeInViewport();
 });

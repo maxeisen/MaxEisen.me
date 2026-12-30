@@ -7,25 +7,44 @@
       label     what the story is called
       cards     storyCards() or groupCards()
       hasQuiz   whether the last card leads on to the quiz
-      onshare(id), onquiz()
-    Call open() to start it.
+      onshare(id), onquiz(), onsee(message id)
+    Call open() to start it. It sits under the site's modal window, so a card
+    can be shared from here.
 -->
 <script>
+    import { tick } from "svelte";
     import StoryFigure from "./StoryFigure.svelte";
     import { toneOf } from "./lib/storyCards.js";
 
-    let { label, cards, hasQuiz = false, onshare, onquiz } = $props();
+    let { label, cards, hasQuiz = false, onshare, onquiz, onsee } = $props();
 
-    let dialog = $state(null);
+    let overlay = $state(null);
+    let showing = $state(false);
+    let before = null; // what to put back on closing: { overflow, focus }
     let at = $state(0);
     const card = $derived(cards[Math.min(at, cards.length - 1)]);
     const tone = $derived(toneOf(card?.id));
     const isLast = $derived(at >= cards.length - 1);
 
-    export function open() {
+    export async function open() {
         at = 0;
-        dialog.showModal();
+        showing = true;
+        const page = document.documentElement;
+        before = { overflow: page.style.overflow, focus: document.activeElement };
+        page.style.overflow = "hidden";
+        await tick();
+        overlay?.focus();
     }
+    // The page is put back here and not in an effect: the quiz may open its
+    // modal next, which notes how the page was.
+    function close() {
+        if (!before) return;
+        showing = false;
+        document.documentElement.style.overflow = before.overflow;
+        before.focus?.focus?.({ preventScroll: true });
+        before = null;
+    }
+    $effect(() => close);
 
     function back() {
         if (at > 0) at--;
@@ -34,10 +53,11 @@
         if (!isLast) at++;
     }
     function finish() {
-        dialog.close();
+        close();
         if (hasQuiz) onquiz();
     }
     function onStage(e) {
+        if (e.target.closest("button")) return;
         const box = e.currentTarget.getBoundingClientRect();
         if (e.clientX - box.left < box.width / 3) back();
         else next();
@@ -45,19 +65,27 @@
     function onKey(e) {
         if (e.key === "ArrowRight") next();
         else if (e.key === "ArrowLeft") back();
+        else if (e.key === "Escape") close();
+        else if (e.key === "Tab") return keepFocusIn(e);
         else return;
         e.preventDefault();
     }
+    function keepFocusIn(e) {
+        const all = [...overlay.querySelectorAll("button:not(:disabled)")];
+        const at = document.activeElement;
+        if (e.shiftKey ? at !== all[0] && at !== overlay : at !== all[all.length - 1]) return;
+        e.preventDefault();
+        all[e.shiftKey ? all.length - 1 : 0].focus();
+    }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} onkeydown={onKey} aria-label={label} style:--tone={tone.bg} style:--tone-accent={tone.accent}>
-    {#if card}
+{#if showing && card}
+<div class="player" role="dialog" aria-modal="true" tabindex="-1" bind:this={overlay} onkeydown={onKey} aria-label={label} style:--tone={tone.bg} style:--tone-accent={tone.accent}>
         <div class="top">
             <div class="progress" role="img" aria-label="Card {at + 1} of {cards.length}">
                 {#each cards as c, i (c.id)}<span class:done={i <= at}></span>{/each}
             </div>
-            <button type="button" onclick={() => dialog.close()} aria-label="Close story">✕</button>
+            <button type="button" onclick={() => close()} aria-label="Close story">✕</button>
         </div>
         <!-- The buttons below and the arrow keys do the same. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -70,6 +98,7 @@
                     {#if card.quote}<blockquote class:mine={card.quote.mine}>{card.quote.text}</blockquote>{/if}
                     {#if card.chips}<ul>{#each card.chips as chip (chip)}<li>{chip}</li>{/each}</ul>{/if}
                     <div class="figure"><StoryFigure {card} /></div>
+                    {#if card.messageId !== undefined}<button type="button" class="see" onclick={() => onsee(card.messageId)}>{card.see ?? "See in conversation"}</button>{/if}
                 </div>
             {/key}
         </div>
@@ -82,29 +111,29 @@
                 <button type="button" class="go" onclick={next}>Next</button>
             {/if}
         </div>
-    {/if}
-</dialog>
+</div>
+{/if}
 
 <style>
-    dialog {
+    .player {
         --paper: #f4efe6;
         --fig-on: var(--tone-accent);
         --fig-off: rgba(244, 239, 230, 0.28);
         --fig-height: min(26dvh, 220px);
         --fig-font: var(--font-lg);
         box-sizing: border-box;
-        width: 100vw;
-        height: 100dvh;
-        max-width: none;
-        max-height: none;
-        margin: 0;
+        position: fixed;
+        inset: 0;
+        z-index: var(--z-overlay);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-5) max(var(--space-4), env(safe-area-inset-bottom));
-        border: 0;
+        outline: none;
         background: var(--tone);
         color: var(--paper);
         transition: background 400ms var(--ease);
     }
-    dialog[open] { display: flex; flex-direction: column; align-items: center; }
     .top, .stage, .controls { width: 100%; max-width: 40rem; }
     .top { display: flex; align-items: center; gap: var(--space-3); }
     .progress { flex: 1; display: flex; gap: 4px; }
@@ -134,11 +163,12 @@
     button:hover:not(:disabled) { background: rgba(244, 239, 230, 0.12); }
     button:disabled { opacity: 0.4; cursor: default; }
     button:focus-visible { outline: 2px solid var(--tone-accent); outline-offset: 2px; }
+    .see { align-self: flex-start; }
     .go { margin-left: auto; background: var(--paper); color: #15130f; border-color: transparent; }
     .go:hover:not(:disabled) { background: #fff; }
 
     @media (prefers-reduced-motion: reduce) {
         .card > * { animation: none; }
-        dialog { transition: none; }
+        .player { transition: none; }
     }
 </style>

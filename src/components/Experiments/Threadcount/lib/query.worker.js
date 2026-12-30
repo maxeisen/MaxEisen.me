@@ -2,7 +2,7 @@
 // and runs SQL against it. Like reader.worker.js, it reads the dropped file
 // here in the tab; nothing it holds is sent anywhere.
 //
-// in:  { type: "load", db: File, wal: File | null, names: [key, name][], groups: [chat_id, name][] }
+// in:  { type: "load", db: File | Uint8Array, wal: Uint8Array | null, names: [key, name][], groups: [chat_id, name][] }
 //      { type: "names", names, groups }
 //      { type: "run", id, sql, selected: string[], selectedChats: number[] }
 // out: { type: "stage", stage }
@@ -10,6 +10,7 @@
 //      { type: "result", id, columns, rows, truncated, ms } | { type: "failed", id, message }
 
 import { openChat, queryRows, chatMemberRows, tapbackRows, NotMessagesError } from "./chatdb.js";
+import { bytesOf, isUnreadable, CHANGED } from "./files.js";
 import { loadSqlite, createQueryDb } from "./queryDb.js";
 
 let qdb = null;
@@ -21,16 +22,14 @@ self.onmessage = async ({ data: msg }) => {
 			stage("Loading SQLite");
 			const sqlite3 = await loadSqlite();
 			stage("Reading your messages");
-			const bytes = new Uint8Array(await msg.db.arrayBuffer());
-			const wal = msg.wal ? new Uint8Array(await msg.wal.arrayBuffer()) : null;
-			const chat = openChat(bytes, { wal });
+			const chat = openChat(await bytesOf(msg.db), { wal: await bytesOf(msg.wal) });
 			stage("Building the tables to ask");
 			qdb?.close();
 			qdb = createQueryDb(sqlite3, { rows: queryRows(chat), members: chatMemberRows(chat), tapbacks: tapbackRows(chat) });
 			if (msg.names?.length || msg.groups?.length) qdb.setNames(msg.names ?? [], msg.groups);
 			self.postMessage({ type: "ready", count: qdb.count });
 		} catch (err) {
-			const message = err instanceof NotMessagesError ? err.message : `Couldn't get your messages ready to ask about (${err?.message || err}).`;
+			const message = err instanceof NotMessagesError ? err.message : isUnreadable(err) ? CHANGED : `Couldn't get your messages ready to ask about (${err?.message || err}).`;
 			self.postMessage({ type: "error", message });
 		}
 	} else if (msg.type === "names") {

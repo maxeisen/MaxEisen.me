@@ -33,8 +33,6 @@
         ...(groupLabel ? ["Who talks most in this group?", "The most-reacted messages in this group"] : []),
         "Who did I text most this year?",
         "What hour of the day do I text the most?",
-        "The longest messages I've ever sent",
-        "Who gets the most Haha tapbacks in my group chats?",
         "A random sweet message someone sent me",
     ]);
 
@@ -272,7 +270,15 @@
     const inputId = `${Math.random().toString(36).slice(2, 9)}-ask`;
 </script>
 
-<Card title="Ask your messages">
+<Card
+    title="Ask your messages"
+    info={{
+        body: [
+            "OpenAI turns your question into a database query, and the query runs here, in this tab. Your question is all it sees, so a name you type goes too. You can read and change the query under the answer.",
+            "Each question is billed to this site, which is why it needs a password.",
+        ],
+    }}
+>
     {#snippet aside()}
         {#if password && questionsLeft !== null}<span class="hint num">{questionsLeft} question{questionsLeft === 1 ? "" : "s"} left today</span>{/if}
     {/snippet}
@@ -280,8 +286,7 @@
     {#if !password}
         <form class="unlock" onsubmit={unlock}>
             <p class="hint">
-                Ask about your messages in plain English. Your question, and only your question, goes to OpenAI, which writes a database query; the
-                query runs here, on your messages. Each question is billed to this site, so asking needs a password.
+                Ask anything in plain English. Only your question is sent to OpenAI, never your messages.
             </p>
             <label for={inputId}>Password</label>
             <div class="inline">
@@ -310,12 +315,13 @@
                     {/each}
                 </div>
             {/if}
-            <p class="hint">
-                Only your question is sent to OpenAI: if it names a number, a person or a group, that goes too.
-                {#if selectedLabel}“This person” means {selectedLabel}{groupLabel ? "," : "."}{/if}
-                {#if groupLabel}{selectedLabel ? "and “this group”" : "“This group”"} means {groupLabel}.{/if}
-                {#if selectedLabel || groupLabel}Those come from what's picked above, and stay here.{/if}
-            </p>
+            {#if selectedLabel || groupLabel}
+                <p class="hint">
+                    {#if selectedLabel}“This person” is {selectedLabel}.{/if}
+                    {#if groupLabel}“This group” is {groupLabel}.{/if}
+                    Change them in the other tabs.
+                </p>
+            {/if}
         </form>
 
         {#if asking || preparing}
@@ -338,11 +344,10 @@
 
         {#if sql}
             <details class="sql" open={!!runError}>
-                <summary>See or edit the query (SQL)</summary>
+                <summary>Query (SQL)</summary>
                 <textarea bind:value={sql} rows="6" spellcheck="false" aria-label="SQL"></textarea>
                 <div class="inline">
                     <Button variant="ghost" onclick={rerun} disabled={asking}>Run this SQL</Button>
-                    <span class="hint">Running it again is free: it doesn't ask OpenAI.</span>
                 </div>
             </details>
         {/if}
