@@ -14,11 +14,14 @@ https://github.com/maxeisen/
     <!-- First, before analytics reads the address: threadcount's QR code has the
          key to someone's messages after the #. See Threadcount/lib/handoff.js. -->
     <script>
-        (function () {
+        (function takeKey(event) {
+            // A code opened in a tab already here only changes the hash.
+            if (!event) addEventListener('hashchange', takeKey);
             var m = /^#phone=([\w-]{43})$/.exec(location.hash);
             if (!m) return;
             try { sessionStorage.setItem('threadcount-handoff', m[1]); } catch (e) { /* the page will ask for another scan */ }
             history.replaceState(null, '', location.pathname + location.search);
+            if (event) location.reload();
         })();
     </script>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-VMHWGG50E9"></script>

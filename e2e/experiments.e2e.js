@@ -297,7 +297,13 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await expect.poll(() => held.size).toBe(0);
 	await expect(code.getByText("It's on your phone, and gone from our server.")).toBeVisible();
 
-	// Again, with nothing on the server: it's kept here.
+	// The same code again, in the same tab: it's used, but what's kept here still opens.
+	await page.goto(secret);
+	await expect(page.getByRole("alert")).toContainText("This code has been used or has expired.");
+	expect(page.url()).not.toContain("#");
+	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
+
+	// And with no code at all.
 	await page.goto("/experiments/threadcount");
 	await page.getByRole("button", { name: /^Maya Okafor/ }).click();
 	await expect(page.getByRole("button", { name: "Play the story" })).toBeVisible();

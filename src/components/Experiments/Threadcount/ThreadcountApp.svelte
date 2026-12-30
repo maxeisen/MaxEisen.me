@@ -145,6 +145,7 @@
     async function fromComputer() {
         const secret = handoff.scannedKey();
         if (!secret && !onPhone) return;
+        let failed = "";
         if (secret) {
             busy = true;
             stage = "Getting your messages";
@@ -158,12 +159,13 @@
             } catch (err) {
                 handoff.clearScanned();
                 busy = false;
-                error = err instanceof handoff.HandoffError ? err.message : "Couldn't open your messages here. Make a new code on your computer.";
-                return;
+                failed = err instanceof handoff.HandoffError ? err.message : "Couldn't open your messages here. Make a new code on your computer.";
             }
         }
+        // Nothing new: whatever was kept from last time.
         const bytes = await handoff.load();
         if (bytes && !data && !busy) read({ packed: bytes }, null, "phone");
+        if (failed) error = failed;
     }
 
     async function removeFromPhone() {
