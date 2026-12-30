@@ -1,24 +1,38 @@
-// Sorting out what was dropped: the Messages database, its -wal, a vCard of
-// contacts. Anything else that isn't obviously something else is taken to be
-// the database (an iPhone backup's copy has no extension at all), and the
-// database reader says so if it isn't.
+// Sorting out what was dropped: the Messages database, its -wal, contacts
+// (a vCard, or an address book database). Anything else that isn't obviously
+// something else is taken to be the database, and the database reader says
+// so if it isn't. Out of a folder, only files known by name count.
+
+import { BACKUP_CONTACTS, BACKUP_FILE } from "./device.js";
+
+const MESSAGES = new RegExp(`^(chat\\.db|sms\\.db|${BACKUP_FILE})$`, "i");
+const CONTACTS = new RegExp(`^(AddressBook-v\\d+\\.abcddb|AddressBook\\.sqlitedb|${BACKUP_CONTACTS})$`, "i");
 
 /**
- * @param {File[]} files
- * @returns {{ db: File | null, wal: File | null, vcards: File[] }}
+ * @param {(File | { file: File, dir: string })[]} items  dir: where it was, if it came out of a folder
+ * @returns {{ db: File | null, wal: File | null, vcards: File[], books: { db: File, wal: File | null }[] }}
+ *   books: address book databases, one for each account
  */
-export function sortFiles(files) {
-	const out = { db: null, wal: null, vcards: [] };
+export function sortFiles(items) {
+	const out = { db: null, wal: null, vcards: [], books: [] };
 	const dbs = [];
-	for (const f of files) {
+	const bookWals = new Map(); // where, and what it's for → the -wal
+	for (const item of items) {
+		const { file: f, dir } = item instanceof File ? { file: item, dir: null } : item;
 		const name = f.name.toLowerCase();
-		if (name.endsWith(".vcf") || name.endsWith(".vcard")) out.vcards.push(f);
+		const base = name.replace(/-wal$/, "");
+		if (CONTACTS.test(base)) {
+			if (base === name) out.books.push({ db: f, wal: `${dir}/${name}` });
+			else bookWals.set(`${dir}/${base}`, f);
+		} else if (dir !== null && !MESSAGES.test(base)) continue;
+		else if (name.endsWith(".vcf") || name.endsWith(".vcard")) out.vcards.push(f);
 		else if (name.endsWith("-wal")) out.wal = f;
 		else if (name.endsWith("-shm") || name.startsWith(".")) continue;
 		else dbs.push(f);
 	}
+	out.books = out.books.map((b) => ({ db: b.db, wal: bookWals.get(b.wal) ?? null }));
 	// More than one candidate: the one named like Messages' own, else the largest.
-	out.db = dbs.find((f) => /^(chat|sms)\.db$/i.test(f.name)) ?? dbs.sort((a, b) => b.size - a.size)[0] ?? null;
+	out.db = dbs.find((f) => MESSAGES.test(f.name)) ?? dbs.sort((a, b) => b.size - a.size)[0] ?? null;
 	// A -wal belongs only to its own database.
 	if (out.wal && out.db && out.wal.name.toLowerCase() !== `${out.db.name.toLowerCase()}-wal`) out.wal = null;
 	return out;

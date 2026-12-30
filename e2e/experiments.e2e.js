@@ -221,3 +221,21 @@ test("threadcount opens the message behind a card or a quiz answer, and comes ba
 	expect(heading).toContain(day.split(" ")[1]);
 	await expect(marked).toBeInViewport();
 });
+
+test("threadcount makes a keepsake to save", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/experiments/threadcount?demo");
+	await page.getByRole("tab", { name: "People" }).click();
+	await page.getByRole("button", { name: "Make a keepsake" }).click();
+	const keepsake = page.getByRole("dialog", { name: "Keepsake" });
+	await expect(keepsake.getByLabel("Title")).toHaveValue("You and Maya Okafor");
+	await keepsake.getByLabel("Show their name").uncheck();
+	await expect(keepsake.getByLabel("Title")).toHaveValue("The two of us");
+	await keepsake.getByRole("button", { name: "Next page" }).click();
+	await expect(keepsake.getByRole("img", { name: /^Page 2 of/ })).toBeVisible();
+	const download = page.waitForEvent("download");
+	await keepsake.getByRole("button", { name: "Save PDF" }).click();
+	expect((await download).suggestedFilename()).toBe("threadcount-keepsake.pdf");
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	expect(overflow).toBeLessThanOrEqual(0);
+});

@@ -1,4 +1,5 @@
-// Draws one story card as a 1080×1350 picture to share. It's drawn here
+// Draws one story card as a 1080×1350 picture to share, and the pages of the
+// keepsake (keepsake.js) at the same size, or a multiple. It's drawn here
 // rather than captured from the page, so it holds only what's passed in:
 // message text appears only when `words` is on.
 
@@ -42,16 +43,15 @@ export function wrap(text, measure, maxWidth, maxLines = Infinity) {
 	return cut;
 }
 
-/**
- * @param {HTMLCanvasElement} canvas
- * @param {ReturnType<typeof import("./storyCards.js").storyCards>[number]} card
- * @param {{ words?: boolean }} [opts]
- */
-export function drawCard(canvas, card, { words = false } = {}) {
-	canvas.width = WIDTH;
-	canvas.height = HEIGHT;
-	const INK = { ...toneOf(card.id), text: TEXT, soft: SOFT, dim: DIM };
+/** A blank page, and a way to set lines of text down it. */
+function begin(canvas, bg, scale) {
+	canvas.width = Math.round(WIDTH * scale);
+	canvas.height = Math.round(HEIGHT * scale);
 	const ctx = canvas.getContext("2d");
+	ctx.scale(scale, scale);
+	ctx.fillStyle = bg;
+	ctx.fillRect(0, 0, WIDTH, HEIGHT);
+	ctx.textBaseline = "top";
 	const inner = WIDTH - PAD * 2;
 	const measure = (t) => ctx.measureText(t).width;
 	const lines = (text, { size, weight = 400, colour, y, leading = 1.35, max }) => {
@@ -63,10 +63,30 @@ export function drawCard(canvas, card, { words = false } = {}) {
 		}
 		return y;
 	};
+	return { ctx, inner, measure, lines };
+}
 
-	ctx.fillStyle = INK.bg;
-	ctx.fillRect(0, 0, WIDTH, HEIGHT);
-	ctx.textBaseline = "top";
+function drawFooter({ ctx, measure }, [left, right]) {
+	ctx.font = `400 32px ${FONT}`;
+	ctx.fillStyle = SOFT;
+	ctx.textAlign = "right";
+	ctx.fillText(right, WIDTH - PAD, HEIGHT - PAD - 34);
+	const room = WIDTH - PAD * 2 - measure(right) - 40;
+	ctx.textAlign = "left";
+	ctx.font = `600 36px ${FONT}`;
+	ctx.fillStyle = TEXT;
+	ctx.fillText(wrap(left, measure, room, 1)[0] ?? "", PAD, HEIGHT - PAD - 36);
+}
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {ReturnType<typeof import("./storyCards.js").storyCards>[number]} card
+ * @param {{ words?: boolean, scale?: number, footer?: [string, string] }} [opts]  footer: left and right
+ */
+export function drawCard(canvas, card, { words = false, scale = 1, footer = ["threadcount", "maxeisen.me/experiments/threadcount"] } = {}) {
+	const INK = { ...toneOf(card.id), text: TEXT, soft: SOFT, dim: DIM };
+	const page = begin(canvas, INK.bg, scale);
+	const { ctx, inner, measure, lines } = page;
 
 	let y = lines(card.kicker, { size: 44, weight: 500, colour: INK.accent, y: PAD, max: 2 }) + 36;
 
@@ -122,12 +142,64 @@ export function drawCard(canvas, card, { words = false } = {}) {
 		});
 	}
 
-	ctx.font = `600 36px ${FONT}`;
-	ctx.fillStyle = INK.text;
-	ctx.fillText("threadcount", PAD, HEIGHT - PAD - 36);
-	ctx.font = `400 32px ${FONT}`;
-	ctx.fillStyle = INK.soft;
-	ctx.textAlign = "right";
-	ctx.fillText("maxeisen.me/experiments/threadcount", WIDTH - PAD, HEIGHT - PAD - 34);
-	ctx.textAlign = "left";
+	drawFooter(page, footer);
+}
+
+/** The keepsake's cover. */
+export function drawCover(canvas, { title, dates, count }, { scale = 1 } = {}) {
+	const { bg, accent } = toneOf("first");
+	const page = begin(canvas, bg, scale);
+	const { ctx, inner, measure, lines } = page;
+	let size = 150;
+	let set;
+	do {
+		ctx.font = `600 ${size}px ${FONT}`;
+		set = wrap(title, measure, inner);
+	} while ((set.length > 4 || title.split(/\s+/).some((w) => measure(w) > inner)) && (size -= 8) > 60);
+	ctx.fillStyle = accent;
+	ctx.fillRect(PAD, PAD, 96, 10);
+	let y = lines(title, { size, weight: 600, colour: TEXT, y: 380, leading: 1.08, max: 5 }) + 48;
+	y = lines(count, { size: 48, colour: TEXT, y });
+	lines(dates, { size: 48, colour: accent, y });
+	drawFooter(page, ["threadcount", ""]);
+}
+
+/**
+ * The first messages, as bubbles: as many as fit.
+ * @param {{ date: string, messages: { mine: boolean, who: string | null, text: string }[] }} opening
+ */
+export function drawOpening(canvas, { date, messages }, { scale = 1, footer }) {
+	const { bg, accent } = toneOf("row");
+	const page = begin(canvas, bg, scale);
+	const { ctx, inner, measure, lines } = page;
+	let y = lines("The first messages", { size: 44, weight: 500, colour: accent, y: PAD }) + 8;
+	y = lines(date, { size: 40, colour: SOFT, y }) + 32;
+	const bottom = HEIGHT - PAD - 90;
+	let last = null;
+	for (const m of messages) {
+		const side = m.mine ? "me" : m.who;
+		ctx.font = `400 40px ${FONT}`;
+		const set = wrap(m.text, measure, inner * 0.72, 4);
+		const label = !m.mine && m.who && side !== last ? 46 : 0;
+		const height = set.length * 52 + 40;
+		if (y + label + height > bottom) break;
+		const width = Math.max(...set.map(measure)) + 64;
+		const x = m.mine ? WIDTH - PAD - width : PAD;
+		if (label) {
+			ctx.font = `500 32px ${FONT}`;
+			ctx.fillStyle = SOFT;
+			ctx.fillText(wrap(m.who, measure, inner, 1)[0], PAD + 32, y);
+			y += label;
+		}
+		ctx.fillStyle = m.mine ? accent : DIM;
+		ctx.beginPath();
+		ctx.roundRect(x, y, width, height, 40);
+		ctx.fill();
+		ctx.font = `400 40px ${FONT}`;
+		ctx.fillStyle = m.mine ? bg : TEXT;
+		set.forEach((l, i) => ctx.fillText(l, x + 32, y + 24 + i * 52));
+		y += height + 16;
+		last = side;
+	}
+	drawFooter(page, footer);
 }

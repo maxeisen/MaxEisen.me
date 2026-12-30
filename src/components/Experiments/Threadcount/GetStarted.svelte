@@ -93,23 +93,22 @@
         <div role="tabpanel" id="tc-source-panel-backup" aria-labelledby="tc-source-tab-backup" hidden={source !== "backup"}>
             <ol class="steps">
                 <li>Plug in your iPhone and back it up to this computer with Finder, iTunes or Apple Devices. Leave “Encrypt local backup” off.</li>
-                <li>Click the button. It copies the name of the messages file and opens the file picker.</li>
-                <li>Go to the backup folder, paste the name into search, and open the file.</li>
+                <li>Open the backup's folder. On a Mac: Finder → your iPhone → Manage Backups, then right-click the backup and choose Show in Finder.</li>
+                <li>Drag that folder onto this page. Your contacts' names come with it.</li>
             </ol>
             <div class="actions">
-                <Button onclick={() => copyAndChoose(BACKUP_FILE)}>Copy name and choose file</Button>
                 <Button variant="ghost" onclick={ondemo}>Try it with sample data</Button>
             </div>
             <details>
-                <summary>Where's the backup folder?</summary>
+                <summary>Didn't work?</summary>
                 <ul>
-                    <li>Mac: {@render path(MAC_BACKUPS)}</li>
-                    {#each WINDOWS_BACKUPS as folder (folder)}<li>Windows: {@render path(folder)}</li>{/each}
-                    <li>The file: {@render path(BACKUP_FILE)}</li>
+                    <li>Backups on a Mac are in {@render path(MAC_BACKUPS)}</li>
+                    {#each WINDOWS_BACKUPS as folder (folder)}<li>On Windows, in {@render path(folder)}</li>{/each}
+                    <li>To choose the file instead, <button type="button" class="inline" onclick={() => copyAndChoose(BACKUP_FILE)}>copy its name and open the picker</button>, then search the backup for it. It won't bring names.</li>
                 </ul>
             </details>
         </div>
-        <p class="hint">You can also drop the files anywhere on this page.</p>
+        <p class="hint">You can drop files or a whole folder anywhere on this page.</p>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if notice}<p class="hint" role="status">{notice}</p>{/if}
@@ -127,6 +126,7 @@
     details ul { margin: var(--space-2) 0 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: var(--space-2); }
     .path { display: inline-flex; gap: var(--space-2); max-width: 100%; padding: 2px var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
     .path span { color: var(--accent); }
+    .inline { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
     .hint { margin: var(--space-4) 0 0; font-size: var(--font-xs); color: var(--text-2); }
     .error { margin: var(--space-4) 0 0; font-size: var(--font-sm); color: var(--tone-bad); }
     .busy { min-height: 12rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); font-size: var(--font-sm); color: var(--text-2); }
