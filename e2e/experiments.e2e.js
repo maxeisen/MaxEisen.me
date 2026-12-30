@@ -253,7 +253,7 @@ test("threadcount imports from an iPhone only when asked to, and says what that 
 	await page.goto("/experiments/threadcount");
 	await page.getByRole("button", { name: "Import from this iPhone" }).click();
 	await expect(page.getByText("This way uses our server.")).toBeVisible();
-	await expect(page.getByRole("link", { name: "Add the shortcut" })).toHaveAttribute("href", "/threadcount.shortcut");
+	await expect(page.getByRole("link", { name: "Add the shortcut" })).toHaveAttribute("href", /^\/threadcount\.shortcut/);
 	expect(calls).toEqual([]);
 	await page.getByRole("button", { name: "Start", exact: true }).click();
 	await expect(page.getByText("1,234 messages")).toBeVisible();

@@ -44,7 +44,7 @@ const block = (id, start, body) => {
 };
 const LESS = 0, GREATER = 2, IS = 4;
 const when = (name, WFCondition, value, body) =>
-	block("conditional", { WFInput: { Type: "Variable", Variable: attach(variable(name)) }, WFCondition, ...(WFCondition === IS ? { WFConditionalActionString: value } : { WFNumberValue: String(value) }) }, body);
+	block("conditional", { WFInput: { Type: "Variable", Variable: attach(variable(name)) }, WFCondition, ...(WFCondition === IS ? { WFConditionalActionString: text([value]) } : { WFNumberValue: String(value) }) }, body);
 const tell = (title, message, cancel = false) => action("alert", { WFAlertActionTitle: title, WFAlertActionMessage: message, WFAlertActionCancelButtonShown: cancel });
 
 export function workflow(site) {
@@ -57,8 +57,13 @@ export function workflow(site) {
 		WFHTTPBodyType: "JSON",
 		WFJSONValues: fields(body),
 	});
-	const reply = (key, name) => keep(action("getvalueforkey", { WFInput: attach(variable("Reply")), WFGetDictionaryValueType: "Value", WFDictionaryKey: key }), "Dictionary Value", name);
-	const asDate = (from, name) => keep(action("date", { WFDateActionMode: "Specified Date", WFDateActionDate: text`${variable(from)}` }), "Date", name);
+	// Through a Text action: an If given a value straight from a dictionary stops
+	// the run with "Please choose a value for each parameter in this action".
+	const reply = (key, name) => {
+		const got = action("getvalueforkey", { WFInput: attach(variable("Reply")), WFGetDictionaryValueType: "Value", WFDictionaryKey: key });
+		return [got, ...keep(action("gettext", { WFTextActionText: text`${outputOf(got, "Dictionary Value")}` }), "Text", name)];
+	};
+	const asDate = (from, name) => keep(action("detect.date", { WFInput: attach(variable(from)) }), "Dates", name);
 	const within = (Operator, name) => ({ Operator, Property: "date", Removable: true, Values: { Date: attach(variable(name)) } });
 	const find = action("com.apple.MobileSMS.MessageEntity", {
 		AppIntentDescriptor: { ActionRequiresAppInstallation: true, AppIntentIdentifier: "MessageEntity", BundleIdentifier: "com.apple.MobileSMS", Name: "Messages", TeamIdentifier: "0000000000" },
@@ -89,7 +94,7 @@ export function workflow(site) {
 			}),
 		}),
 	]);
-	const start = post("next", { version: text`1` });
+	const start = post("next", { version: text`2` });
 	const batch = post("batch", { from: text`${variable("FromText")}`, to: text`${variable("ToText")}`, count: text`${variable("Count")}`, records: text`${variable("Records")}` });
 
 	const actions = [
@@ -103,9 +108,9 @@ export function workflow(site) {
 			...reply("to", "ToText"),
 			...asDate("FromText", "From"),
 			...asDate("ToText", "To"),
-			...keep(find, "Messages", "Found"),
+			...keep(find, "Message", "Found"),
 			...keep(action("count", { Input: attach(variable("Found")), WFCountType: "Items" }), "Count", "Count"),
-			...keep(action("gettext", { WFTextActionText: "" }), "Text", "Records"),
+			...keep(action("gettext", { WFTextActionText: text`` }), "Text", "Records"),
 			...when("Count", GREATER, 0, when("Count", LESS, 450, [
 				...each,
 				...keep(action("text.combine", { text: attach(outputOf(each.at(-1), "Repeat Results")), WFTextSeparator: "Custom", WFTextCustomSeparator: BETWEEN }), "Combined Text", "Records"),

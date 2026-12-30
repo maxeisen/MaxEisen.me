@@ -5,9 +5,10 @@
 const URL_ = "/.netlify/functions/threadcount-relay";
 const KEY = "threadcount-import";
 
+// ?v=: a new one each time the Shortcut changes, so nobody gets a cached one.
 // A Shortcut only ever sends to the site it was made for, so trying PR 194's
 // preview takes its own. Remove this and public/preview/ before merging.
-export const SHORTCUT = globalThis.location?.hostname === "deploy-preview-194--maxeisen.netlify.app" ? "/preview/threadcount.shortcut" : "/threadcount.shortcut";
+export const SHORTCUT = globalThis.location?.hostname === "deploy-preview-194--maxeisen.netlify.app" ? "/preview/threadcount.shortcut?v=2" : "/threadcount.shortcut?v=2";
 export const runLink = (token) => `shortcuts://run-shortcut?name=threadcount&input=text&text=${encodeURIComponent(token)}`;
 
 export class RelayError extends Error {}

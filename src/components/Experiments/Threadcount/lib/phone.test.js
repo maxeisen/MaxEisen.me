@@ -58,7 +58,7 @@ async function runShortcut(token, phone, { dieAfter = Infinity } = {}) {
 				case "exit": throw new Exit();
 				case "count": out = value(p.Input.Value).length; break;
 				case "getvalueforkey": out = value(p.WFInput.Value)[p.WFDictionaryKey]; break;
-				case "date": out = new Date(text(p.WFDateActionDate)); expect(+out).not.toBeNaN(); break;
+				case "date": out = new Date(asText(value(p.WFInput.Value))); expect(+out).not.toBeNaN(); break;
 				case "dictionary": out = dict(p.WFItems); break;
 				case "combine": out = value(p.text.Value).map(asText).join(p.WFTextCustomSeparator); break;
 				case "downloadurl": {
@@ -75,7 +75,7 @@ async function runShortcut(token, phone, { dieAfter = Infinity } = {}) {
 				case "conditional": {
 					const end = endOf(i);
 					const v = value(p.WFInput.Variable.Value);
-					const yes = p.WFCondition === 4 ? asText(v) === p.WFConditionalActionString : p.WFCondition === 2 ? v > Number(p.WFNumberValue) : v < Number(p.WFNumberValue);
+					const yes = p.WFCondition === 4 ? asText(v) === text(p.WFConditionalActionString) : p.WFCondition === 2 ? v > Number(p.WFNumberValue) : v < Number(p.WFNumberValue);
 					if (yes) await run(i + 1, end);
 					i = end;
 					break;
@@ -178,6 +178,13 @@ describe("an import, from the Shortcut to the page", () => {
 		await cleanup();
 		expect([...data.keys()].filter((k) => !k.startsWith("clips/"))).toEqual([]);
 		vi.restoreAllMocks();
+	});
+
+	it("never compares a value straight from a dictionary, which stops a real iPhone", () => {
+		const actions = workflow(SITE).WFWorkflowActions.map((a) => a.WFWorkflowActionParameters);
+		const compared = actions.filter((p) => p.WFConditionalActionString).map((p) => p.WFInput.Variable.Value.VariableName);
+		expect(compared).toEqual(["More"]);
+		for (const name of compared) for (const p of actions) if (p.WFVariableName === name) expect(p.WFInput.Value.OutputName).toBe("Text");
 	});
 
 	it("agrees with the page on what's between messages", () => expect(SENT_BETWEEN).toBe(BETWEEN));
