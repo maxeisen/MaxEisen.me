@@ -134,23 +134,25 @@ export function byMonth(rows) {
 	return { months, busiest: { index, count: months[index], date: new Date(Math.floor((month0 + index) / 12), (month0 + index) % 12, 1) } };
 }
 
-/** The day with the most messages: { ms: its midnight, count }. */
+/** The day with the most messages: { ms: its midnight, count, id: its first message's }. */
 export function biggestDay(rows) {
 	const days = new Map();
+	const firstIds = new Map();
 	for (const r of rows) {
 		const d = new Date(r.ms);
 		const day = +new Date(d.getFullYear(), d.getMonth(), d.getDate());
+		if (!days.has(day)) firstIds.set(day, r.id);
 		days.set(day, (days.get(day) || 0) + 1);
 	}
 	const [ms, count] = [...days].reduce((best, d) => (d[1] > best[1] ? d : best));
-	return { ms, count };
+	return { ms, count, id: firstIds.get(ms) };
 }
 
 /**
- * @param {{ ms: number, mine: boolean, key: string, text: string | null, taps?: object[] }[]} rows  oldest first
+ * @param {{ id?: number, ms: number, mine: boolean, key: string, text: string | null, taps?: object[] }[]} rows  oldest first
  * @param {string[]} keys  the person's handle keys
  * @param {{ now?: number }} [opts]
- * @returns the story, or null if there are no messages with them
+ * @returns the story, with the id of any message it points to, or null if there are no messages with them
  */
 export function buildStory(rows, keys, { now = Date.now() } = {}) {
 	const theirs = new Set(keys);
@@ -171,6 +173,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 	const love = { first: null, count: 0 };
 	const years = new Map(); // year → count
 	let run = 0;
+	let runId; // the message the run began with
 	let inARow = { count: 0, mine: false, ms: 0 };
 
 	ours.forEach((m, i) => {
@@ -182,18 +185,22 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		if (prev && prev.mine !== m.mine && gap <= HOUR_MS && isLaugh(m.text)) laughs[prev.mine ? "mine" : "theirs"]++;
 		for (const t of m.taps ?? []) if (t.kind === HAHA && t.mine !== m.mine) laughs[m.mine ? "mine" : "theirs"]++;
 		if (isLove(m.text)) {
-			love.first ??= { ms: m.ms, mine: m.mine };
+			love.first ??= { ms: m.ms, mine: m.mine, id: m.id };
 			love.count++;
 		}
 		run = prev && prev.mine === m.mine && gap < CONVERSATION_GAP_MS ? run + 1 : 1;
-		if (run > inARow.count) inARow = { count: run, mine: m.mine, ms: m.ms };
+		if (run === 1) runId = m.id;
+		if (run > inARow.count) inARow = { count: run, mine: m.mine, ms: m.ms, id: runId };
 		years.set(d.getFullYear(), (years.get(d.getFullYear()) || 0) + 1);
 		if (gap >= CONVERSATION_GAP_MS) starts[m.mine ? "mine" : "theirs"]++;
-		if (i && (!silence || gap > silence.ms)) silence = { ms: gap, start: ours[i - 1].ms, end: m.ms, brokenByMe: m.mine };
+		if (i && (!silence || gap > silence.ms)) silence = { ms: gap, start: ours[i - 1].ms, end: m.ms, brokenByMe: m.mine, id: m.id };
 		if (d.getMonth() === today.getMonth() && d.getDate() === today.getDate() && d.getFullYear() < today.getFullYear()) {
-			const y = sameDay.get(d.getFullYear()) ?? { year: d.getFullYear(), count: 0, sample: null };
+			const y = sameDay.get(d.getFullYear()) ?? { year: d.getFullYear(), count: 0, sample: null, id: m.id };
 			y.count++;
-			if (!y.sample && m.text) y.sample = { mine: m.mine, text: m.text };
+			if (!y.sample && m.text) {
+				y.sample = { mine: m.mine, text: m.text };
+				y.id = m.id;
+			}
 			sameDay.set(y.year, y);
 		}
 	});
@@ -213,7 +220,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		total: ours.length,
 		sent,
 		received: ours.length - sent,
-		first: { ms: first.ms, mine: first.mine, text: first.text },
+		first: { ms: first.ms, mine: first.mine, text: first.text, id: first.id },
 		last: last.ms,
 		...byMonth(ours),
 		silence: silence && { ...silence, days: Math.floor(silence.ms / DAY_MS) },
@@ -221,7 +228,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		hours,
 		peakHour,
 		lateNight: hours.slice(0, 5).reduce((a, b) => a + b, 0),
-		streak: person.streak,
+		streak: { ...person.streak, id: person.streak.days ? ours.find((m) => m.ms >= +person.streak.start)?.id : undefined },
 		reply: { mine: person.myReply, theirs: person.theirReply },
 		laughs,
 		love,

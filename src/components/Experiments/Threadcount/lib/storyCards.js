@@ -78,9 +78,11 @@ export const quizCard = (score, rounds) => ({ id: "quiz", kicker: "Who said it?"
  * @param {{ name?: string | null, now?: number }} [opts]
  * @returns {{ id: string, kicker: string, big: string, line: string,
  *   quote?: { mine: boolean, text: string }, chips?: string[], bars?: { values: number[], highlight: number },
- *   versus?: { label: string, value: number, text: string }[], list?: { label: string, value: string }[] }[]}
+ *   messageId?: number, see?: string, versus?: { label: string, value: number, text: string }[], list?: { label: string, value: string }[] }[]}
  */
 export function storyCards(s, { name = null, now = Date.now() } = {}) {
+	// messageId: the message a card is about, to open the conversation at.
+	// For a day or a streak that's its first, and `see` names the link.
 	const They = name || "They";
 	const cards = [];
 	const versus = (mine, theirs) => [
@@ -93,6 +95,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 		kicker: "Where it started",
 		big: fmt.date(s.first.ms),
 		line: `${s.first.mine ? "You" : They} sent the first message, ${span(now - s.first.ms)} ago.`,
+		messageId: s.first.id,
 		quote: s.first.text ? { mine: s.first.mine, text: s.first.text } : undefined,
 	});
 
@@ -120,6 +123,8 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "The month you couldn't stop",
 			big: s.busiest.date.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
 			line: `${plural(s.busiest.count, "message")}, more than any other month. Your biggest day was ${fmt.date(s.biggestDay.ms)}, with ${fmt.int(s.biggestDay.count)}.`,
+			messageId: s.biggestDay.id,
+			see: "See the biggest day",
 			bars: { values: s.months, highlight: s.busiest.index },
 		});
 	}
@@ -153,6 +158,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "Most messages in a row",
 			big: fmt.int(s.inARow.count),
 			line: `${s.inARow.mine ? "You" : They} sent them on ${fmt.date(s.inARow.ms)}, without a word back in between.`,
+			messageId: s.inARow.id,
 		});
 	}
 
@@ -162,6 +168,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "The longest silence",
 			big: plural(s.silence.days, "day"),
 			line: `${fmt.dateRange(s.silence.start, s.silence.end)}. ${s.silence.brokenByMe ? "You" : They} broke it.`,
+			messageId: s.silence.id,
 		});
 	}
 
@@ -191,6 +198,8 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "The longest streak",
 			big: plural(s.streak.days, "day"),
 			line: `You both wrote every single day, ${fmt.dateRange(s.streak.start, s.streak.end)}.`,
+			messageId: s.streak.id,
+			see: "See where it began",
 		});
 	}
 
@@ -200,6 +209,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "The first “love you”",
 			big: fmt.date(s.love.first.ms),
 			line: `${s.love.first.mine ? "You" : They} said it first. ${s.love.count > 1 ? `It's in ${fmt.int(s.love.count)} messages by now.` : "It's been said once."}`,
+			messageId: s.love.first.id,
 		});
 	}
 
@@ -209,6 +219,8 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			kicker: "On this day",
 			big: String(s.onThisDay.year),
 			line: `You two sent ${plural(s.onThisDay.count, "message")} on this date.`,
+			messageId: s.onThisDay.id,
+			see: "See that day",
 			quote: s.onThisDay.sample ?? undefined,
 		});
 	}

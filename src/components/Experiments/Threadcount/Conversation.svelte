@@ -1,6 +1,6 @@
 <!--
-    One whole conversation, with a person or a group, full screen: scroll it,
-    search it, jump to a month.
+    One whole conversation, with a person or a group, in the site's modal
+    window (opened with flush): scroll it, search it, jump to a month.
 
     A thread can be hundreds of thousands of messages, so only a window of
     them is on the page. Scrolling near an end adds more there and drops
@@ -8,36 +8,33 @@
 
     Props
       words    openWords()
-    Call open({ keys, name, id? }) for a person, or open({ group, name, people,
-    labelOf, id? }) for a group: its id, how many are in it, and what to call
-    whoever a handle key belongs to. With a message's id it opens there,
-    otherwise at the latest.
+      keys     a person's handle keys; or group, a group's id
+      name     whose conversation it is
+      people   how many are in the group
+      labelOf  (handle key) => what to call them, in a group
+      id       a message to open at; otherwise the latest
+      onback   { label, go() } for a button back to where you came from
 -->
 <script>
-    import { tick } from "svelte";
+    import { onMount, tick } from "svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import { stretch, monthStarts, search, highlight } from "./lib/conversation.js";
     import Tapbacks from "./Tapbacks.svelte";
     import * as fmt from "./lib/format.js";
 
-    let { words } = $props();
+    let { words, keys = [], group, name, people = 0, labelOf = () => name, id = null, onback = null } = $props();
 
     const STEP = 80; // messages added at a time
     const MOST = 320; // on the page at once
     const EDGE = 900; // px from an end at which more are added
 
-    let dialog = $state(null);
     let scroller = $state(null);
-    let name = $state("");
-    let people = $state(0); // in a group; 0 one-on-one
-    let labelOf = $state.raw(() => "");
     let talk = $state.raw(null);
     let error = $state("");
     let from = $state(0);
     let to = $state(0);
     let month = $state(""); // the month at the top of the screen
     let marked = $state(-1); // the message jumped to
-    let opening = 0;
     let moving = false; // the window is being changed: ignore scroll events
 
     const total = $derived(talk ? talk.ms.length : 0);
@@ -45,34 +42,21 @@
     const months = $derived(talk ? monthStarts(talk.ms) : []);
     const years = $derived([...new Set(months.map((m) => m.year))]);
 
-    export async function open({ keys = [], group, name: who, people: count = 0, labelOf: label = () => who, id = null }) {
-        const mine = ++opening;
-        name = who;
-        people = count;
-        labelOf = label;
-        talk = null;
-        error = "";
-        query = "";
-        marked = -1;
-        from = to = 0;
-        if (!dialog.open) dialog.showModal();
-        try {
-            const result = await words.ask("conversation", group === undefined ? { keys: [...keys] } : { group });
-            if (mine !== opening) return;
-            talk = result;
-            await tick();
-            const at = id === null ? -1 : result.ids.indexOf(id);
-            if (at >= 0) jumpTo(at, { mark: true });
-            else jumpTo(result.ms.length - 1, { block: "end" });
-        } catch (err) {
-            if (mine === opening) error = err.message;
-        }
-    }
-
-    function onClose() {
-        opening++;
-        talk = null; // it can be large
-    }
+    onMount(() => {
+        let gone = false;
+        words.ask("conversation", group === undefined ? { keys: [...keys] } : { group }).then(
+            async (result) => {
+                if (gone) return;
+                talk = result;
+                await tick();
+                const at = id === null ? -1 : result.ids.indexOf(id);
+                if (at >= 0) jumpTo(at, { mark: true });
+                else jumpTo(result.ms.length - 1, { block: "end" });
+            },
+            (err) => (error = err.message),
+        );
+        return () => (gone = true);
+    });
 
     const rowOf = (i) => scroller?.querySelector(`[data-i="${i}"]`);
 
@@ -170,13 +154,13 @@
     const monthName = (m) => new Date(m.year, m.month, 1).toLocaleDateString("en-US", { month: "long" });
 </script>
 
-<dialog bind:this={dialog} onclose={onClose} aria-label="Conversation with {name}">
+<div class="talk">
     <header>
         <div class="who">
+            {#if onback}<button type="button" class="back" onclick={onback.go}>← {onback.label}</button>{/if}
             <h2>{name}</h2>
             {#if talk}<p>{fmt.int(total)} {people ? "" : "one-on-one "}message{total === 1 ? "" : "s"}{people ? `, ${people} people` : ""}</p>{/if}
         </div>
-        <button type="button" class="close" onclick={() => dialog.close()} aria-label="Close conversation">✕</button>
         <div class="tools">
             <div class="search">
                 <input type="search" placeholder="Search this conversation" aria-label="Search this conversation" value={query} oninput={onQuery} onkeydown={onSearchKey} disabled={!talk} />
@@ -224,37 +208,24 @@
             </ol>
         </div>
     {/if}
-</dialog>
+</div>
 
 <style>
-    dialog {
-        box-sizing: border-box;
-        width: min(46rem, 100vw);
-        height: min(60rem, 100dvh);
-        max-width: none;
-        max-height: none;
-        margin: auto;
-        padding: 0;
-        overflow: hidden;
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        background: var(--bg);
-        color: var(--text);
-    }
-    dialog[open] { display: flex; flex-direction: column; }
-    dialog::backdrop { background: var(--scrim); }
+    .talk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
     header {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
+        display: flex;
+        flex-direction: column;
         gap: var(--space-3);
-        padding: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) var(--space-3);
+        padding: var(--space-4) var(--space-4) var(--space-3);
         border-bottom: 1px solid var(--border);
         background: var(--surface);
     }
     h2 { margin: 0; font-size: var(--font-lg); font-weight: var(--weight-semibold); letter-spacing: -0.01em; color: var(--text-strong); overflow-wrap: anywhere; }
+    .who { padding-right: 48px; } /* the window's close button */
     .who p { margin: 2px 0 0; font-size: var(--font-xs); color: var(--text-2); }
-    .tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .back { height: 32px; margin-bottom: var(--space-2); font-size: var(--font-xs); }
+    .tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
     .search { flex: 1 1 15rem; display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
     .jump { display: flex; gap: var(--space-2); min-width: 0; }
     .count { font-size: var(--font-xs); color: var(--text-2); white-space: nowrap; }
@@ -274,7 +245,6 @@
     button:hover:not(:disabled) { background: var(--surface-2); }
     button:disabled { opacity: 0.5; cursor: default; }
     input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-    .close { padding: 0; }
 
     .state { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin: 0; padding: var(--space-5); font-size: var(--font-sm); color: var(--text-2); }
 
@@ -307,7 +277,6 @@
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
     @media (max-width: 46rem) {
-        dialog { height: 100dvh; border: 0; border-radius: 0; }
         input, select { font-size: 16px; } /* smaller, and iOS zooms in on focus */
         .search, .jump { flex: 1 1 100%; }
         .jump select { flex: 1; }

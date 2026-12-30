@@ -21,9 +21,9 @@ function shuffle(list, random) {
 }
 
 /**
- * @param {{ ms: number, text: string | null, who: number }[]} messages
+ * @param {{ id: number, ms: number, text: string | null, who: number }[]} messages
  * @param {{ random: () => number, choices: (who: number, everyone: number[]) => number[] }} opts
- * @returns {{ kind: "who" | "year", text: string, who: number, ms: number, answer: number, choices: number[] }[]}
+ * @returns {{ kind: "who" | "year", id: number, text: string, who: number, ms: number, answer: number, choices: number[] }[]}
  *   empty if there's too little to play with
  */
 function makeRounds(messages, { random, choices }) {
@@ -63,7 +63,7 @@ function makeRounds(messages, { random, choices }) {
 
 	const allYears = [...years].sort((a, b) => a - b);
 	return shuffle(picked, random).map(({ m, year, oneYear }, i) => {
-		const round = { text: m.text, who: m.who, ms: m.ms };
+		const round = { id: m.id, text: m.text, who: m.who, ms: m.ms };
 		if (i % 3 !== 2 || !oneYear || allYears.length < 3) return { kind: "who", ...round, answer: m.who, choices: choices(m.who, everyone) };
 		const near = allYears.filter((y) => y !== year).sort((a, b) => Math.abs(a - year) - Math.abs(b - year) || a - b);
 		return { kind: "year", ...round, answer: year, choices: [year, ...near.slice(0, 3)].sort((a, b) => a - b) };
@@ -73,13 +73,13 @@ function makeRounds(messages, { random, choices }) {
 /** With one person: rows are everyone's one-on-one messages, keys theirs. */
 export function buildQuiz(rows, keys, random = Math.random) {
 	const theirs = new Set(keys);
-	const messages = rows.filter((r) => theirs.has(r.key)).map((r) => ({ ms: r.ms, text: r.text, who: r.mine ? ME : THEM }));
+	const messages = rows.filter((r) => theirs.has(r.key)).map((r) => ({ id: r.id, ms: r.ms, text: r.text, who: r.mine ? ME : THEM }));
 	return makeRounds(messages, { random, choices: () => [ME, THEM] });
 }
 
 /** With a group: rows are its messages, who maps handle keys to people. */
 export function buildGroupQuiz(rows, who, random = Math.random) {
-	const messages = rows.filter((r) => r.mine || who.has(r.key)).map((r) => ({ ms: r.ms, text: r.text, who: r.mine ? ME : who.get(r.key) }));
+	const messages = rows.filter((r) => r.mine || who.has(r.key)).map((r) => ({ id: r.id, ms: r.ms, text: r.text, who: r.mine ? ME : who.get(r.key) }));
 	return makeRounds(messages, {
 		random,
 		choices: (answer, everyone) => shuffle([answer, ...shuffle(everyone.filter((p) => p !== answer), random).slice(0, MOST_CHOICES - 1)], random),

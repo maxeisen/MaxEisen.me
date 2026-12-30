@@ -2,39 +2,35 @@
     "Who said it?": guess who sent a message, or which year (lib/quiz.js).
     The messages are real, so it says so before showing the first.
 
+    Shown in the site's modal window.
+
     Props
-      rounds       buildQuiz() or buildGroupQuiz()
+      first        rounds to start with: buildQuiz() or buildGroupQuiz()
+      resume       { rounds, at, score, guess } to carry on from, or null
+      load         () => Promise of new rounds
       nameOf       (person) => what to call them; "You" for you
       intro        whose messages these are
-      onagain()    asks for new rounds
+      onsee(id, state)   shows a message in its conversation; state is for resume
       onshare(score, rounds)
-    Call open() to start it.
 -->
 <script>
+    import { getContext, untrack } from "svelte";
     import Button from "../../../lib/ui/Button.svelte";
     import * as fmt from "./lib/format.js";
 
-    let { rounds, nameOf, intro, onagain, onshare } = $props();
+    let { first, resume = null, load, nameOf, intro, onsee, onshare } = $props();
+    const { close } = getContext("simple-modal");
 
-    let dialog = $state(null);
-    let at = $state(-1); // -1: the introduction
-    let score = $state(0);
-    let guess = $state(null);
+    let rounds = $state.raw(untrack(() => resume?.rounds ?? first));
+    let at = $state(untrack(() => resume?.at ?? -1)); // -1: the introduction
+    let score = $state(untrack(() => resume?.score ?? 0));
+    let guess = $state(untrack(() => resume?.guess ?? null));
 
     const round = $derived(rounds[at] ?? null);
     const choices = $derived(
         !round ? [] : round.choices.map((c) => ({ value: c, label: round.kind === "who" ? nameOf(c) : String(c) })),
     );
 
-    export function open() {
-        reset();
-        dialog.showModal();
-    }
-    function reset() {
-        at = -1;
-        score = 0;
-        guess = null;
-    }
     function pick(value) {
         if (guess !== null) return;
         guess = value;
@@ -44,23 +40,24 @@
         at++;
         guess = null;
     }
-    function again() {
-        onagain();
-        reset();
+    async function again() {
+        rounds = await load().catch(() => rounds); // the same ones, if need be
+        score = 0;
+        guess = null;
         at = 0;
     }
     const verdict = $derived(score === rounds.length ? "Flawless." : score >= rounds.length * 0.7 ? "You know this thread well." : score >= rounds.length * 0.4 ? "Not bad. Not good." : "Were you even there?");
 </script>
 
-<dialog bind:this={dialog} aria-label="Who said it?">
+<div class="quiz">
     {#if at < 0}
-        <h3>Who said it?</h3>
+        <h2 class="modal-title">Who said it?</h2>
         <p>{rounds.length} {intro}. Guess who sent each one.</p>
-        <p class="hint">They're picked at random from your whole history, so mind who's looking at the screen.</p>
-        <div class="actions"><Button onclick={next}>Start</Button><Button variant="ghost" onclick={() => dialog.close()}>Not now</Button></div>
+        <p class="hint">Picked at random, so mind who's looking.</p>
+        <div class="actions"><Button onclick={next}>Start</Button><Button variant="ghost" onclick={() => close()}>Not now</Button></div>
     {:else if round}
         <p class="hint num">{at + 1} of {rounds.length} · {score} right</p>
-        <h3>{round.kind === "who" ? "Who said it?" : `What year did ${nameOf(round.who).replace(/^You$/, "you")} say it?`}</h3>
+        <h2 class="modal-title">{round.kind === "who" ? "Who said it?" : `What year did ${nameOf(round.who).replace(/^You$/, "you")} say it?`}</h2>
         <blockquote>{round.text}</blockquote>
         <div class="choices">
             {#each choices as c (c.value)}
@@ -70,26 +67,25 @@
         <p class="result" role="status">
             {#if guess !== null}{guess === round.answer ? "Right." : "Nope."} {nameOf(round.who)}, {fmt.date(round.ms)}.{/if}
         </p>
+        {#if guess !== null}<button type="button" class="see" onclick={() => onsee(round.id, { rounds, at, score, guess })}>See in conversation</button>{/if}
         <div class="actions">
             <Button onclick={next} disabled={guess === null}>{at === rounds.length - 1 ? "See your score" : "Next"}</Button>
-            <Button variant="ghost" onclick={() => dialog.close()}>Stop</Button>
+            <Button variant="ghost" onclick={() => close()}>Stop</Button>
         </div>
     {:else}
-        <h3>{verdict}</h3>
+        <h2 class="modal-title">{verdict}</h2>
         <p class="score num">{score} out of {rounds.length}</p>
         <div class="actions">
             <Button onclick={again}>Play again</Button>
             <Button variant="ghost" onclick={() => onshare(score, rounds.length)}>Share score</Button>
-            <Button variant="ghost" onclick={() => dialog.close()}>Done</Button>
+            <Button variant="ghost" onclick={() => close()}>Done</Button>
         </div>
     {/if}
-</dialog>
+</div>
 
 <style>
-    dialog { box-sizing: border-box; width: min(30rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: var(--space-5); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
-    dialog[open] { display: flex; flex-direction: column; gap: var(--space-4); }
-    dialog::backdrop { background: var(--scrim); }
-    h3 { margin: 0; font-size: var(--font-xl); font-weight: var(--weight-semibold); letter-spacing: -0.02em; line-height: var(--leading-tight); color: var(--text-strong); overflow-wrap: anywhere; }
+    .quiz { display: flex; flex-direction: column; gap: var(--space-4); }
+    h2 { margin: 0; padding-right: var(--space-7, 48px); overflow-wrap: anywhere; }
     p { margin: 0; font-size: var(--font-sm); line-height: var(--leading); }
     .hint { font-size: var(--font-xs); color: var(--text-2); }
     blockquote { margin: 0; padding: var(--space-4); border-radius: 18px; background: var(--surface-2); font-size: var(--font-lg); line-height: 1.4; color: var(--text-strong); overflow-wrap: anywhere; }
@@ -99,6 +95,7 @@
     .choices button:disabled { cursor: default; }
     .choices .right { border-color: var(--tone-good); background: var(--tone-good-bg); }
     .choices .wrong { border-color: var(--tone-bad); background: var(--tone-bad-bg); }
+    .see { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--font-xs); font-weight: var(--weight-medium); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     .result { min-height: 1.5em; }
     .score { font-size: var(--font-3xl); font-weight: var(--weight-semibold); letter-spacing: -0.03em; line-height: 1; color: var(--text-strong); }
     .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

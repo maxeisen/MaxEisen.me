@@ -23,6 +23,7 @@ export function groupCards(s, { nameOf, group = null, now = Date.now() }) {
 		kicker: "How it began",
 		big: fmt.date(s.first.ms),
 		line: `${nameOf(s.first.who)} sent the first message, ${span(now - s.first.ms)} ago.`,
+		messageId: s.first.id,
 		quote: s.first.text ? { mine: s.first.who === -1, text: s.first.text } : undefined,
 	});
 	if (s.months.length >= 3) {
@@ -31,6 +32,8 @@ export function groupCards(s, { nameOf, group = null, now = Date.now() }) {
 			kicker: "Peak group chat",
 			big: s.busiest.date.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
 			line: `${plural(s.busiest.count, "message")} in a month. The biggest day was ${fmt.date(s.biggestDay.ms)}, with ${fmt.int(s.biggestDay.count)}.`,
+			messageId: s.biggestDay.id,
+			see: "See the biggest day",
 			bars: { values: s.months, highlight: s.busiest.index },
 		});
 	}
@@ -67,6 +70,7 @@ export function groupCards(s, { nameOf, group = null, now = Date.now() }) {
 			kicker: "The Greatest Hit",
 			big: plural(s.hit.count, "tapback"),
 			line: `${nameOf(s.hit.who)} sent it on ${fmt.date(s.hit.ms)}. No message here got more.`,
+			messageId: s.hit.id,
 			quote: s.hit.text ? { mine: s.hit.who === -1, text: s.hit.text } : undefined,
 		});
 	}

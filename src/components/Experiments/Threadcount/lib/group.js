@@ -62,7 +62,7 @@ export function buildAwards({ members, rows }, who, { now = Date.now() } = {}) {
 			add(gave, from);
 			if (from !== UNKNOWN && p !== UNKNOWN) add(pairs, `${from}>${p}`);
 		}
-		if (others > (hit?.count ?? 0)) hit = { count: others, who: p, ms: r.ms, text: r.text };
+		if (others > (hit?.count ?? 0)) hit = { count: others, who: p, ms: r.ms, text: r.text, id: r.id };
 	});
 	for (const m of [sent, starts, kills, late, got.laugh, got.love, gave]) m.delete(UNKNOWN);
 
@@ -78,7 +78,7 @@ export function buildAwards({ members, rows }, who, { now = Date.now() } = {}) {
 		total: rows.length,
 		people: everyone.length,
 		taps,
-		first: { ms: rows[0].ms, who: personOf(rows[0]), text: rows[0].text },
+		first: { ms: rows[0].ms, who: personOf(rows[0]), text: rows[0].text, id: rows[0].id },
 		last: rows[rows.length - 1].ms,
 		...byMonth(rows),
 		biggestDay: biggestDay(rows),
