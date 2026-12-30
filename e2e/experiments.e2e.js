@@ -239,3 +239,32 @@ test("threadcount makes a keepsake to save", async ({ page }) => {
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("threadcount imports from an iPhone only when asked to, and says what that means", async ({ browser }) => {
+	const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 360, height: 800 } });
+	const page = await context.newPage();
+	const calls = [];
+	await page.route("**/.netlify/functions/threadcount-relay*", (route) => {
+		const { search } = new URL(route.request().url());
+		calls.push(`${route.request().method()} ${search}`);
+		const body = search === "?do=start" ? { token: "t".repeat(43) } : search ? { records: "" } : { started: true, done: false, batches: 1, found: 1234, reached: Date.UTC(2026, 5, 15, 12), skipped: 0 };
+		route.fulfill({ json: body });
+	});
+	await page.goto("/experiments/threadcount");
+	await page.getByRole("button", { name: "Import from this iPhone" }).click();
+	await expect(page.getByText("This way uses our server.")).toBeVisible();
+	await expect(page.getByRole("link", { name: "Add the shortcut" })).toHaveAttribute("href", "/threadcount.shortcut");
+	expect(calls).toEqual([]);
+	await page.getByRole("button", { name: "Start", exact: true }).click();
+	await expect(page.getByText("1,234 messages")).toBeVisible();
+	await expect(page.getByText("Back to Jun 15, 2026 so far.")).toBeVisible();
+	// iOS may reload the page while Shortcuts is in front; it carries on.
+	await page.reload();
+	await expect(page.getByRole("button", { name: "Use these now" })).toBeVisible();
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	expect(overflow).toBeLessThanOrEqual(0);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByRole("button", { name: "Import from this iPhone" })).toBeVisible();
+	expect(calls).toContain("DELETE ");
+	await context.close();
+});

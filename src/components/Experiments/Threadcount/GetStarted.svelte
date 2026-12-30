@@ -4,25 +4,30 @@
     A page can't open the file picker in ~/Library: browsers only offer
     Desktop, Documents, Downloads and the like as starting points. So the
     button puts the path on the clipboard first, ready for the picker's own
-    Go to Folder. A phone has no way in at all, so there it offers to send
-    the link to a computer.
+    Go to Folder. A phone won't give a page its messages, so there it offers to
+    send the link to a computer or, on an iPhone, to bring them in through
+    Shortcuts and the site's server (PhoneImport).
 
     Props
       busy, stage, error, notice   how reading is going
       onchoose()   opens the file picker
       ondemo()     shows the sample
+      onphone({ db, cards })   messages from an iPhone
 -->
 <script>
     import Card from "../../../lib/ui/Card.svelte";
     import Button from "../../../lib/ui/Button.svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import Tabs from "../../../lib/ui/Tabs.svelte";
-    import { deviceOf, MAC_PATH, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
+    import PhoneImport from "./PhoneImport.svelte";
+    import { savedToken } from "./lib/relay.js";
+    import { deviceOf, hasShortcuts, MAC_PATH, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
 
-    let { busy, stage, error, notice, onchoose, ondemo } = $props();
+    let { busy, stage, error, notice, onchoose, ondemo, onphone } = $props();
 
     const device = deviceOf(navigator);
     let source = $state(device === "mac" ? "mac" : "backup");
+    let importing = $state(hasShortcuts(navigator) && !!savedToken()); // one was under way
     let copied = $state("");
     let shareNote = $state("");
 
@@ -57,13 +62,16 @@
     <button type="button" class="path" onclick={() => copy(text)} aria-label="Copy {text}"><code>{text}</code><span>{copied === text ? "Copied" : "Copy"}</span></button>
 {/snippet}
 
-<Card title={device === "phone" ? "Open this on your computer" : "Open your messages"}>
+<Card title={importing ? "Import from this iPhone" : device === "phone" && !hasShortcuts(navigator) ? "Open this on your computer" : "Open your messages"}>
     {#if busy}
         <div class="busy" role="status" aria-live="polite"><Spinner size={28} stroke={2} /><p>{stage}…</p></div>
+    {:else if importing}
+        <PhoneImport ondone={onphone} onback={() => (importing = false)} />
     {:else if device === "phone"}
-        <p class="body">Phones don't let websites read your messages. A Mac that gets your texts can, and so can an iPhone backup on any computer.</p>
+        <p class="body">On a computer, your messages never leave it: use a Mac that gets your texts, or an iPhone backup.{#if hasShortcuts(navigator)}{" "}Or import them right here, through our server.{/if}</p>
         <div class="actions">
             <Button onclick={sendLink}>Send myself the link</Button>
+            {#if hasShortcuts(navigator)}<Button variant="ghost" onclick={() => (importing = true)}>Import from this iPhone</Button>{/if}
             <Button variant="ghost" onclick={ondemo}>Try it with sample data</Button>
         </div>
         {#if shareNote}<p class="hint" role="status">{shareNote}</p>{/if}

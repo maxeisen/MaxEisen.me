@@ -1,7 +1,8 @@
 <!--
-    threadcount. Nothing is uploaded: a worker reads the file into memory
+    threadcount. A file is never uploaded: a worker reads it into memory
     (lib/reader.worker.js), and everything shown is worked out here from the
-    arrays it hands back (lib/stats.js).
+    arrays it hands back (lib/stats.js). The one way messages leave a device
+    is importing from an iPhone, which someone has to choose (PhoneImport).
 
     Before a file: GetStarted. After: four tabs. A tab's contents are made on
     the first visit and then kept, so a story or an answer is still there
@@ -58,6 +59,7 @@
     let dbName = "";
     let worker = null;
     let demo = $state(false); // showing made-up messages (lib/demo.js)
+    let imported = $state(false); // came from an iPhone's Shortcut, names and all
     const now = Date.now();
 
     function read(db, wal, name = db.name) {
@@ -128,6 +130,13 @@
         dragging = true;
     }
 
+    /** From an iPhone: already a database, and with names. */
+    function fromPhone({ db, cards: found }) {
+        cards = found;
+        imported = true;
+        read(db, null, "iPhone");
+    }
+
     function startDemo() {
         startOver();
         const made = makeDemo(now);
@@ -138,6 +147,7 @@
 
     function startOver() {
         demo = false;
+        imported = false;
         worker?.terminate();
         worker = null;
         data = null;
@@ -320,7 +330,7 @@
         title="threadcount"
         subtitle={data
             ? `${fmt.int(ov.total)} ${demo ? "made-up " : ""}messages, ${fmt.date(ov.first)} to ${fmt.date(ov.last)}`
-            : "The story of you and the people you text, from your own iMessage history. It's read in your browser and never uploaded."}
+            : "The story of you and the people you text, from your own iMessage history. It's read in your browser, and never uploaded unless you choose to import from an iPhone."}
         aside={data ? fileActions : null}
     />
 
@@ -352,14 +362,14 @@
             {#if demo}
                 <Button onclick={startOver}>Use my own messages</Button>
             {:else}
-                <Button variant={named ? "ghost" : "primary"} onclick={chooseNames}>{named ? "Replace names" : "Add names"}</Button>
+                {#if !imported}<Button variant={named ? "ghost" : "primary"} onclick={chooseNames}>{named ? "Replace names" : "Add names"}</Button>{/if}
                 <Button variant="ghost" onclick={startOver}>Start over</Button>
             {/if}
         </div>
     {/snippet}
 
     {#if !data}
-        <GetStarted {busy} {stage} {error} {notice} onchoose={() => fileInput.click()} ondemo={startDemo} />
+        <GetStarted {busy} {stage} {error} {notice} onchoose={() => fileInput.click()} ondemo={startDemo} onphone={fromPhone} />
     {:else}
         {#if notice}<p class="hint" role="status">{notice}</p>{/if}
         {#if error}<p class="error" role="alert">{error}</p>{/if}
