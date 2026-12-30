@@ -1,0 +1,72 @@
+// A folder dropped on the page: an iPhone backup, or Messages' or Contacts'
+// own. A backup holds a hundred thousand files, so nothing is listed that
+// needn't be: this asks for the few files it knows by name.
+
+import { BACKUP_CONTACTS, BACKUP_FILE } from "./device.js";
+
+const KNOWN = [
+	["chat.db"],
+	["chat.db-wal"],
+	["3d", BACKUP_FILE],
+	["31", BACKUP_CONTACTS],
+	[BACKUP_FILE], // before iOS 10, a backup was one flat folder
+	[BACKUP_CONTACTS],
+	["AddressBook-v22.abcddb"],
+	["AddressBook-v22.abcddb-wal"],
+];
+const MOST_INSIDE = 60; // folders looked into, one level down
+
+const ask = (dir, method, name) => new Promise((resolve) => dir[method](name, {}, resolve, () => resolve(null)));
+const fileOf = (entry) => new Promise((resolve, reject) => entry.file(resolve, reject));
+
+async function find(dir, path) {
+	let at = dir;
+	for (const name of path.slice(0, -1)) {
+		at = await ask(at, "getDirectory", name);
+		if (!at) return null;
+	}
+	const entry = await ask(at, "getFile", path[path.length - 1]);
+	return entry && { file: await fileOf(entry), dir: at.fullPath };
+}
+
+async function foldersIn(dir) {
+	const reader = dir.createReader();
+	const out = [];
+	while (out.length < MOST_INSIDE) {
+		const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
+		if (!batch.length) break;
+		out.push(...batch.filter((e) => e.isDirectory));
+	}
+	return out.slice(0, MOST_INSIDE);
+}
+
+const known = async (dir) => (await Promise.all(KNOWN.map((path) => find(dir, path)))).filter(Boolean);
+const isMessages = ({ file }) => file.name === BACKUP_FILE || file.name === "chat.db";
+
+async function search(dir) {
+	const here = await known(dir);
+	const accounts = await ask(dir, "getDirectory", "Sources"); // Contacts keeps one folder for each
+	if (accounts) for (const account of await foldersIn(accounts)) here.push(...(await known(account)));
+	if (here.length) return here;
+	// The folder around it: of several backups, the latest.
+	const inside = (await Promise.all((await foldersIn(dir)).map(known))).filter((found) => found.length);
+	const when = (found) => found.find(isMessages)?.file.lastModified ?? 0;
+	return inside.some((f) => f.some(isMessages)) ? inside.reduce((a, b) => (when(b) > when(a) ? b : a)) : inside.flat();
+}
+
+/**
+ * What was dropped, for sortFiles(). Call it in the drop event itself: what
+ * was dropped can't be asked for later.
+ *
+ * @param {DataTransfer} transfer
+ * @returns {Promise<(File | { file: File, dir: string })[]>}
+ */
+export function dropped(transfer) {
+	const entries = [...(transfer.items ?? [])].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry?.() ?? null);
+	const files = [...transfer.files];
+	if (!entries.some((e) => e?.isDirectory)) return Promise.resolve(files);
+	return Promise.all(entries.map(async (e, i) => (e?.isDirectory ? search(e) : files[i] ? [files[i]] : []))).then((all) => all.flat());
+}
+
+/** What a folder picker gave, for sortFiles(). */
+export const picked = (files) => [...files].map((file) => ({ file, dir: file.webkitRelativePath.split("/").slice(0, -1).join("/") }));

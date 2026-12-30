@@ -21,7 +21,9 @@
     import { overview, perPerson, overallReply, longestStreak, milestones } from "./lib/stats.js";
     import { parseVcards, groupPeople } from "./lib/vcard.js";
     import { displayHandle } from "./lib/handles.js";
-    import { sortFiles } from "./lib/files.js";
+    import { sortFiles, bytesOf } from "./lib/files.js";
+    import { dropped, picked } from "./lib/folders.js";
+    import { contactCards } from "./lib/contactsDb.js";
     import { handleKey } from "./lib/handles.js";
     import Tabs from "../../../lib/ui/Tabs.svelte";
     import GetStarted from "./GetStarted.svelte";
@@ -47,6 +49,7 @@
     let notice = $state("");
     let dragging = $state(false);
     let fileInput = $state(null);
+    let folderInput = $state(null);
 
     // The files' bytes, kept because the originals may change, or a File if
     // the database is very large (lib/reader.worker.js).
@@ -88,23 +91,27 @@
     }
 
     async function addFiles(list) {
-        const { db, wal, vcards } = sortFiles([...list]);
+        const { db, wal, vcards, books } = sortFiles([...list]);
         if (demo) startOver(); // real files never mix with made-up ones
         error = "";
         notice = "";
-        if (vcards.length) {
-            const texts = await Promise.all(vcards.map((f) => f.text()));
-            cards = texts.flatMap(parseVcards);
-            notice = cards.length
-                ? `Read ${fmt.int(cards.length)} contact${cards.length === 1 ? "" : "s"}.`
-                : "That vCard file had no contacts with a phone number or email in it.";
+        if (vcards.length || books.length) {
+            try {
+                const texts = await Promise.all(vcards.map((f) => f.text()));
+                const read = await Promise.all(books.map(async (b) => ({ bytes: await bytesOf(b.db), wal: await bytesOf(b.wal) })));
+                const found = [...texts.flatMap(parseVcards), ...contactCards(read)];
+                if (found.length) cards = found;
+                notice = found.length ? `Read ${fmt.int(found.length)} contact${found.length === 1 ? "" : "s"}.` : "There were no contacts with a phone number or email in there.";
+            } catch {
+                notice = "Your browser couldn't read those contacts. Try exporting them instead: Add names → Other ways.";
+            }
         }
         if (db) {
             read(db, wal);
         } else if (wal && dbFile && wal.name.toLowerCase() === `${dbName.toLowerCase()}-wal`) {
             read(dbFile, wal, dbName);
-        } else if (!vcards.length) {
-            error = wal ? "That's only the -wal file. Add chat.db with it." : "Nothing to read there. Choose chat.db.";
+        } else if (!vcards.length && !books.length) {
+            error = wal ? "That's only the -wal file. Add chat.db with it." : "Nothing to read there. Choose chat.db, or an iPhone backup's folder.";
         }
     }
 
@@ -113,7 +120,7 @@
         e.preventDefault();
         dragging = false;
         modal.close();
-        if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+        dropped(e.dataTransfer).then(addFiles, () => (error = "Your browser couldn't read that folder."));
     }
     function onDragOver(e) {
         if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return;
@@ -146,7 +153,7 @@
     }
 
     function chooseNames() {
-        modal.open(NamesHelp, { onchoose: () => { modal.close(); fileInput.click(); } }, { label: "Add names", styleWindow: { width: "min(28rem, 100%)" } });
+        modal.open(NamesHelp, { onfolder: () => { modal.close(); folderInput.click(); }, onfile: () => { modal.close(); fileInput.click(); } }, { label: "Add names", styleWindow: { width: "min(28rem, 100%)" } });
     }
 
     // --- tabs -------------------------------------------------------------------
@@ -241,12 +248,19 @@
     // For Ask: every chat of every group, under the name shown here.
     const groupNames = $derived(groups.flatMap((g) => g.chats.map((c) => [c, groupLabel(g)])));
 
+    const allNamed = (g) => g.members.every((k) => grouping.people[personAt.get(k)]?.named);
+
     /** On the page everyone's named; in a picture, only when asked, and never by number. */
     function groupStory(awards, withNames, picture = false) {
         if (!withNames) return groupCards(awards, { nameOf: safeNameOf, now });
         const name = picture ? pictureNameOf : nameOf;
-        const allNamed = group.name || group.members.every((k) => grouping.people[personAt.get(k)]?.named);
-        return groupCards(awards, { nameOf: name, group: picture && !allNamed ? null : groupLabel(group), now });
+        return groupCards(awards, { nameOf: name, group: picture && !group.name && !allNamed(group) ? null : groupLabel(group), now });
+    }
+
+    // --- the keepsake -------------------------------------------------------------
+    async function opening(what, nameOfKey) {
+        const list = await words.ask("opening", what);
+        return list.length ? { date: fmt.date(list[0].ms), messages: list.map((m) => ({ mine: m.mine, text: m.text, who: m.mine ? null : nameOfKey(m.key) })) } : null;
     }
 
     // --- the conversation -------------------------------------------------------
@@ -317,6 +331,17 @@
         multiple
         onchange={(e) => {
             if (e.currentTarget.files?.length) addFiles(e.currentTarget.files);
+            e.currentTarget.value = "";
+        }}
+    />
+
+    <input
+        bind:this={folderInput}
+        hidden
+        type="file"
+        webkitdirectory
+        onchange={(e) => {
+            if (e.currentTarget.files?.length) addFiles(picked(e.currentTarget.files));
             e.currentTarget.value = "";
         }}
     />
@@ -435,6 +460,8 @@
                                 nameOf={(p) => (p === ME ? "You" : label(chosen.i))}
                                 quizIntro="real messages between you and {label(chosen.i)}"
                                 onread={(at) => readPerson(chosen.i, at)}
+                                titleOf={(withNames) => (withNames ? `You and ${label(chosen.i)}` : "The two of us")}
+                                openingOf={() => opening({ keys: chosenKeys }, () => null)}
                             >
                                 {#snippet stats()}
                                     <StatGrid min={130}>
@@ -465,6 +492,8 @@
                                 {nameOf}
                                 quizIntro="real messages from {groupLabel(group)}"
                                 onread={(at) => readGroup(group, at)}
+                                titleOf={(withNames) => (withNames && (group.name || allNamed(group)) ? groupLabel(group) : "Our group chat")}
+                                openingOf={(withNames) => opening({ group: group.id }, (key) => (withNames ? pictureNameOf(personAt.get(key)) : null))}
                             >
                                 {#snippet stats()}
                                     <StatGrid min={130}>

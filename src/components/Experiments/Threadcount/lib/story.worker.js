@@ -41,6 +41,11 @@ const ANSWERS = {
 	awards: ({ groups }, { group, who, now }) => buildAwards(find(groups, group), new Map(who), { now }),
 	groupQuiz: ({ groups }, { group, who }) => buildGroupQuiz(find(groups, group).rows, new Map(who)),
 	conversation: ({ direct, groups }, { keys, group }) => (group === undefined ? conversation(theirs(direct, keys)) : conversation(find(groups, group).rows, { group: true })),
+	opening: ({ direct, groups }, { keys, group }) =>
+		(group === undefined ? theirs(direct, keys) : find(groups, group).rows)
+			.filter((r) => r.text)
+			.slice(0, 12)
+			.map(({ ms, mine, key, text }) => ({ ms, mine, key, text })),
 	locate: (all, { messages }) => locate(all, messages),
 };
 

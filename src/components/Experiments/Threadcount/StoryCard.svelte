@@ -17,6 +17,8 @@
       namesLabel what to call the names tick box, or null if there are none to show
       nameOf     (person) => a name, for the quiz
       quizIntro  the quiz's one-line introduction
+      titleOf    (withNames) => what to call the keepsake
+      openingOf  (withNames) => Promise of its first messages (lib/keepsake.js)
       onread({ id, onback })   opens the conversation: at a message, if given its
                  id, with a way back, if given one
 -->
@@ -29,9 +31,11 @@
     import StoryPlayer from "./StoryPlayer.svelte";
     import Quiz from "./Quiz.svelte";
     import ShareCard from "./ShareCard.svelte";
+    import Keepsake from "./Keepsake.svelte";
+    import * as fmt from "./lib/format.js";
     import { quizCard } from "./lib/storyCards.js";
 
-    let { title, info, stats, play, pick, choices, selected, onselect, subject, load, loadQuiz, toCards, namesLabel = null, nameOf, quizIntro, onread } = $props();
+    let { title, info, stats, play, pick, choices, selected, onselect, subject, load, loadQuiz, toCards, namesLabel = null, nameOf, quizIntro, onread, titleOf, openingOf } = $props();
     const modal = getContext("simple-modal");
 
     // --- the story --------------------------------------------------------------
@@ -103,6 +107,21 @@
             { label: "Share this card", styleWindow: { width: "min(26rem, 100%)" } },
         );
     }
+    function keep() {
+        const told = story;
+        modal.open(
+            Keepsake,
+            {
+                titleOf,
+                openingOf,
+                namesLabel,
+                count: `${fmt.int(told.total)} messages`,
+                dates: `${fmt.date(told.first.ms)} to ${fmt.date(told.last)}`,
+                cardsOf: (withNames) => toCards(told, withNames, true),
+            },
+            { label: "Keepsake", styleWindow: { width: "min(28rem, 100%)" } },
+        );
+    }
     function playQuiz(resume = null) {
         modal.open(
             Quiz,
@@ -146,6 +165,7 @@
             <Button onclick={() => player.open()}>▶ {play}</Button>
             {#if rounds.length}<Button variant="ghost" onclick={() => playQuiz()}>Who said it?</Button>{/if}
             <Button variant="ghost" onclick={() => onread()}>Read the conversation</Button>
+            <Button variant="ghost" onclick={keep}>Make a keepsake</Button>
         </div>
     {/if}
 </Card>
