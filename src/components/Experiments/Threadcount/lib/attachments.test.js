@@ -41,12 +41,17 @@ describe("opening one", () => {
 	it("opens it from a chosen folder, telling the browser what it is", async () => {
 		const at = (path) => Object.defineProperty(new File(["abc"], path.split("/").pop()), "webkitRelativePath", { value: path });
 		const [db] = picked([at(`UDID/3d/${BACKUP_FILE}`), at(`UDID/${id.slice(0, 2)}/${id}`)]);
-		const blob = await openAttachment(db.folder, { path: PHONE, type: "image/heic" });
+		const { blob } = await openAttachment(db.folder, { path: PHONE, type: "image/heic" });
 		expect([blob.size, blob.type]).toEqual([3, "image/heic"]);
 		const [mac] = picked([at("Messages/chat.db"), at("Messages/Attachments/ab/11/G/IMG_1.HEIC")]);
-		expect((await openAttachment(mac.folder, { path: MAC })).size).toBe(3);
-		expect(await openAttachment(mac.folder, { path: PHONE })).toBeNull(); // not there
-		expect(await openAttachment(null, { path: MAC })).toBeNull();
+		expect((await openAttachment(mac.folder, { path: MAC })).blob.size).toBe(3);
+		expect(await openAttachment(mac.folder, { path: PHONE })).toEqual({ missing: true });
+		expect(await openAttachment(null, { path: MAC })).toEqual({ missing: true });
+	});
+	it("tells one it isn't allowed to read from one that isn't there", async () => {
+		const no = () => Promise.reject(new DOMException("no", "NotReadableError"));
+		expect(await openAttachment(async () => ({ size: 5, type: "image/heic", slice: () => ({ arrayBuffer: no }) }), { path: MAC })).toEqual({ blocked: true });
+		expect(await openAttachment(no, { path: MAC })).toEqual({ blocked: true });
 	});
 });
 

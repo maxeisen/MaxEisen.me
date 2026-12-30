@@ -12,6 +12,9 @@ export const BACKUP_FILE = "3d0d7e5fb2ce288813306e4d4636395e047a3d28";
 /** And its AddressBook.sqlitedb. */
 export const BACKUP_CONTACTS = "31bb7ba8914766d4ba40d6dfb6113c8b614be442";
 
+/** Safari opens Apple's own formats; most other browsers don't. */
+export const isSafari = ({ userAgent }) => /Safari\//.test(userAgent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(userAgent);
+
 /**
  * @param {{ userAgent: string, maxTouchPoints?: number }} nav
  * @returns {"phone" | "mac" | "other"} "phone" for tablets too

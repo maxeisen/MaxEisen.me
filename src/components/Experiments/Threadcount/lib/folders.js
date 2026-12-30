@@ -16,7 +16,8 @@ const KNOWN = [
 ];
 const MOST_INSIDE = 60; // folders looked into, one level down
 
-const ask = (dir, method, name) => new Promise((resolve) => dir[method](name, {}, resolve, () => resolve(null)));
+const get = (dir, method, name) => new Promise((resolve, reject) => dir[method](name, {}, resolve, reject));
+const ask = (dir, method, name) => get(dir, method, name).catch(() => null);
 const fileOf = (entry) => new Promise((resolve, reject) => entry.file(resolve, reject));
 
 async function walk(dir, path) {
@@ -29,10 +30,19 @@ async function walk(dir, path) {
 	return entry && { entry, at };
 }
 
-/** Opens one more file from the folder, later and by its path: a photo from a conversation. */
+/**
+ * Opens one more file from the folder, later and by its path: a photo from a
+ * conversation. Null if it isn't there; throws if it is but can't be opened.
+ */
 const within = (dir) => async (path) => {
-	const found = await walk(dir, path);
-	return found && fileOf(found.entry);
+	try {
+		let at = dir;
+		for (const name of path.slice(0, -1)) at = await get(at, "getDirectory", name);
+		return await fileOf(await get(at, "getFile", path[path.length - 1]));
+	} catch (err) {
+		if (["NotFoundError", "TypeMismatchError"].includes(err?.name)) return null;
+		throw err;
+	}
 };
 
 async function find(dir, path) {

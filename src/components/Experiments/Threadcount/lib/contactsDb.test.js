@@ -60,7 +60,7 @@ describe("sortFiles", () => {
 /** A dropped folder, as the browser hands it over. tree: name → File, or another tree. */
 function folder(tree, fullPath = "/top") {
 	const entry = (name, v) => (v instanceof File ? { isDirectory: false, fullPath: `${fullPath}/${name}`, file: (ok) => ok(v) } : folder(v, `${fullPath}/${name}`));
-	const get = (isDir) => (name, _opts, ok, fail) => (name in tree && !(tree[name] instanceof File) === isDir ? ok(entry(name, tree[name])) : fail(new Error("NotFound")));
+	const get = (isDir) => (name, _opts, ok, fail) => (name in tree && !(tree[name] instanceof File) === isDir ? ok(entry(name, tree[name])) : fail(new DOMException("no", "NotFoundError")));
 	return {
 		isDirectory: true,
 		fullPath,

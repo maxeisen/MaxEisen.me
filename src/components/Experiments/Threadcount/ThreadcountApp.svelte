@@ -81,6 +81,7 @@
                     if (msg.cards) cards = msg.cards;
                     dbName = name;
                     folder.open = from;
+                    folder.blocked = false;
                 }
                 else error = msg.message;
                 busy = false;
@@ -193,6 +194,7 @@
         dbFile = null;
         walFile = null;
         folder.open = null;
+        folder.blocked = false;
         busy = false;
         error = "";
         notice = "";

@@ -337,17 +337,20 @@ test("threadcount shows the photos in a dropped Messages folder", async ({ page 
 		for (const n of [1, 2, 3]) put(2 + n, "Loved an image", n, 0, 2000, "p:0/m2");
 		put(6, null, 2, 0);
 		put(7, null, 3, 0);
+		put(8, null, 3, 0);
 		const add = db.prepare("INSERT INTO attachment (ROWID, guid, filename, mime_type, transfer_name) VALUES (?, ?, ?, ?, ?)");
 		add.run(1, "1", "~/Library/Messages/Attachments/ab/11/G/IMG_1.png", "image/png", "IMG_1.png");
 		add.run(2, "2", "~/Library/Messages/Attachments/ab/11/G/IMG_2.png", "image/png", "IMG_2.png");
 		add.run(3, "3", "~/Library/Messages/Attachments/ab/11/G/menu.pdf", "application/pdf", "menu.pdf");
-		db.exec("INSERT INTO message_attachment_join VALUES (2, 1), (6, 2), (7, 3)");
+		add.run(4, "4", "~/Library/Messages/Attachments/ab/11/G/IMG_3.HEIC", "image/heic", "IMG_3.HEIC");
+		db.exec("INSERT INTO message_attachment_join VALUES (2, 1), (6, 2), (7, 3), (8, 4)");
 	});
 	const dir = info.outputPath("Messages");
 	fs.mkdirSync(`${dir}/Attachments/ab/11/G`, { recursive: true });
 	fs.writeFileSync(`${dir}/chat.db`, bytes);
 	fs.copyFileSync("public/img/threadcount/share.png", `${dir}/Attachments/ab/11/G/IMG_1.png`);
 	fs.writeFileSync(`${dir}/Attachments/ab/11/G/menu.pdf`, "%PDF-1.4");
+	fs.writeFileSync(`${dir}/Attachments/ab/11/G/IMG_3.HEIC`, "locked", { mode: 0o000 });
 
 	await page.goto("/threadcount");
 	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
@@ -359,7 +362,7 @@ test("threadcount shows the photos in a dropped Messages folder", async ({ page 
 	// The database alone: what each was, and how to see them.
 	await page.locator("input[type=file]").first().setInputFiles(`${dir}/chat.db`);
 	await open();
-	await expect(talk.getByText("Photo", { exact: true })).toHaveCount(2);
+	await expect(talk.getByText("Photo", { exact: true })).toHaveCount(3);
 	await expect(talk.getByText("menu.pdf")).toBeVisible();
 	await expect(talk.getByText(/drop the whole Messages folder/)).toBeVisible();
 
@@ -373,6 +376,8 @@ test("threadcount shows the photos in a dropped Messages folder", async ({ page 
 	await expect(photo).toHaveCount(1);
 	expect(await photo.locator("img").evaluate(async (img) => (await img.decode(), img.naturalWidth))).toBe(1200);
 	await expect(talk.getByText("Not in this folder")).toBeVisible(); // still in iCloud
+	await expect(talk.getByText("Your browser wasn't allowed to read it")).toBeVisible();
+	await expect(talk.getByText(/copy the Messages folder to your Desktop/)).toBeVisible();
 	await expect(talk.getByText(/drop the whole Messages folder/)).toHaveCount(0);
 	const download = page.waitForEvent("download");
 	await talk.getByRole("button", { name: "Save menu.pdf" }).click();

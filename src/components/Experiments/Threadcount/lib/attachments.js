@@ -55,14 +55,24 @@ export async function placesOf(path) {
 /**
  * @param {((path: string[]) => Promise<File | null>) | null} folder
  * @param {Attachment} attachment
- * @returns {Promise<Blob | null>}  null if it isn't there, as when it's only in iCloud
+ * @returns {Promise<{ blob: Blob } | { missing: true } | { blocked: true }>}
+ *   missing: it isn't there, as when it's only in iCloud; blocked: it is, but
+ *   can't be read, as when macOS protects the folder it's in
  */
 export async function openAttachment(folder, { path, type }) {
-	if (!folder) return null;
-	for (const place of await placesOf(path)) {
-		const file = await folder(place);
-		// A backup's files have no ending to tell a browser what they are.
-		if (file?.size) return file.type || !type ? file : file.slice(0, file.size, type);
+	let blocked = false;
+	for (const place of folder ? await placesOf(path) : []) {
+		try {
+			const file = await folder(place);
+			if (!file?.size) continue;
+			// A picture that can't be read fails just like one in a format the
+			// browser doesn't know, so find out here.
+			await file.slice(0, 16).arrayBuffer();
+			// A backup's files have no ending to tell a browser what they are.
+			return { blob: file.type || !type ? file : file.slice(0, file.size, type) };
+		} catch {
+			blocked = true;
+		}
 	}
-	return null;
+	return blocked ? { blocked } : { missing: true };
 }

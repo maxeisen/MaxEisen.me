@@ -10,6 +10,7 @@
 -->
 <script>
     import { labelFor, isPicture, canShow, openAttachment } from "./lib/attachments.js";
+    import { isSafari } from "./lib/device.js";
     import { folder } from "./lib/folder.svelte.js";
 
     let { files } = $props();
@@ -19,6 +20,14 @@
     let viewing = $state(null);
     let viewer = $state(null);
 
+    /** The file, or null having said why not. */
+    async function fetchFile(i) {
+        const { blob = null, blocked } = await openAttachment(folder.open, files[i]);
+        if (blocked) folder.blocked = true;
+        if (!blob) why[i] = blocked ? "Your browser wasn't allowed to read it" : "Not in this folder";
+        return blob;
+    }
+
     /** Opens the file once its tile comes near the screen, and lets go of it when it leaves the page. */
     function near(node, i) {
         let url = null;
@@ -27,13 +36,12 @@
             async ([entry]) => {
                 if (!entry.isIntersecting) return;
                 watch.disconnect();
-                const blob = await openAttachment(folder.open, files[i]).catch(() => null);
+                const blob = await fetchFile(i);
                 if (gone) return;
                 if (blob) url = URL.createObjectURL(blob);
-                else why[i] = "Not in this folder";
                 urls[i] = url;
             },
-            { rootMargin: "600px" },
+            { rootMargin: "600px", scrollMargin: "600px" }, // the second is for inside a conversation, which scrolls itself
         );
         watch.observe(node);
         return {
@@ -46,7 +54,7 @@
     }
     function cantShow(i) {
         const apples = /hei[cf]|\.caf$|x-caf/i.test(`${files[i].type} ${files[i].name}`); // formats Chrome doesn't open
-        why[i] = apples ? "Open threadcount in Safari for this one" : "This browser can't open it";
+        why[i] = apples && !isSafari(navigator) ? "Open threadcount in Safari for this one" : "This browser can't open it";
         urls[i] = null;
     }
 
@@ -58,8 +66,8 @@
     const onKey = (e) => e.stopPropagation();
 
     async function save(file, i) {
-        const blob = await openAttachment(folder.open, file).catch(() => null);
-        if (!blob) return (why[i] = "Not in this folder");
+        const blob = await fetchFile(i);
+        if (!blob) return;
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;

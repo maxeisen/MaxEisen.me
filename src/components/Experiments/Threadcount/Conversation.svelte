@@ -186,7 +186,8 @@
                 <button type="button" onclick={() => jumpTo(total - 1, { block: "end" })} disabled={!talk}>Latest</button>
             </div>
         </div>
-        {#if canAdd && !folder.open && talk?.files.size}<p class="hint">To see photos and files, drop the whole Messages folder or iPhone backup here.</p>{/if}
+        {#if canAdd && !folder.open && talk?.files.size}<p class="hint">To see photos and files, drop the whole Messages folder or iPhone backup here.</p>
+        {:else if folder.blocked}<p class="hint" role="status">Your browser wasn't allowed to read some of these. In Finder, copy the Messages folder to your Desktop, then drop the copy here.</p>{/if}
     </header>
 
     {#if error}
