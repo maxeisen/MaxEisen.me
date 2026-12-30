@@ -24,6 +24,7 @@
     import { displayHandle } from "./lib/handles.js";
     import { sortFiles, bytesOf } from "./lib/files.js";
     import { dropped, picked } from "./lib/folders.js";
+    import { folder } from "./lib/folder.svelte.js";
     import { contactCards } from "./lib/contactsDb.js";
     import { handleKey } from "./lib/handles.js";
     import Tabs from "../../../lib/ui/Tabs.svelte";
@@ -64,7 +65,7 @@
     let demo = $state(false); // showing made-up messages (lib/demo.js)
     const now = Date.now();
 
-    function read(db, wal, name = db.name) {
+    function read(db, wal, name = db.name, from = null) {
         worker?.terminate();
         worker = new Worker(new URL("./lib/reader.worker.js", import.meta.url), { type: "module" });
         busy = true;
@@ -79,6 +80,7 @@
                     walFile = msg.wal;
                     if (msg.cards) cards = msg.cards;
                     dbName = name;
+                    folder.open = from;
                 }
                 else error = msg.message;
                 busy = false;
@@ -96,7 +98,7 @@
     }
 
     async function addFiles(list) {
-        const { db, wal, vcards, books } = sortFiles([...list]);
+        const { db, wal, vcards, books, folder: from } = sortFiles([...list]);
         if (demo) startOver(); // real files never mix with made-up ones
         error = "";
         notice = "";
@@ -112,9 +114,9 @@
             }
         }
         if (db) {
-            read(db, wal);
+            read(db, wal, db.name, from);
         } else if (wal && dbFile && wal.name.toLowerCase() === `${dbName.toLowerCase()}-wal`) {
-            read(dbFile, wal, dbName);
+            read(dbFile, wal, dbName, folder.open);
         } else if (!vcards.length && !books.length) {
             error = wal ? "That's only the -wal file. Add chat.db with it." : "Nothing to read there. Choose chat.db, or an iPhone backup's folder.";
         }
@@ -190,6 +192,7 @@
         cards = [];
         dbFile = null;
         walFile = null;
+        folder.open = null;
         busy = false;
         error = "";
         notice = "";
@@ -311,7 +314,7 @@
 
     // --- the conversation -------------------------------------------------------
     const talk = (name, props) =>
-        modal.open(Conversation, { words, name, ...props }, { label: `Conversation with ${name}`, flush: true, styleWindow: { width: "min(46rem, 100%)", height: "60rem" } });
+        modal.open(Conversation, { words, name, canAdd: !demo && !onPhone && !received, ...props }, { label: `Conversation with ${name}`, flush: true, styleWindow: { width: "min(46rem, 100%)", height: "60rem" } });
     function readPerson(i, { id = null, onback = null } = {}) {
         talk(label(i), { keys: grouping.people[i].handles.map(handleKey), id, onback });
     }

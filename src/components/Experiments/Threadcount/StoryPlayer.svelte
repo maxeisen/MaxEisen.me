@@ -13,6 +13,7 @@
 -->
 <script>
     import { tick } from "svelte";
+    import Attachments from "./Attachments.svelte";
     import StoryFigure from "./StoryFigure.svelte";
     import { toneOf } from "./lib/storyCards.js";
 
@@ -95,6 +96,7 @@
                     <p class="kicker">{card.kicker}</p>
                     <p class="big">{card.big}</p>
                     <p class="line">{card.line}</p>
+                    {#if card.sent}<div class="sent" class:mine={card.sent.mine}><Attachments files={card.sent.files.slice(0, 1)} /></div>{/if}
                     {#if card.quote}<blockquote class:mine={card.quote.mine}>{card.quote.text}</blockquote>{/if}
                     {#if card.chips}<ul>{#each card.chips as chip (chip)}<li>{chip}</li>{/each}</ul>{/if}
                     <div class="figure"><StoryFigure {card} /></div>
@@ -153,6 +155,8 @@
     .big { font-size: clamp(2.75rem, 11vw, 5.25rem); font-weight: var(--weight-semibold); line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
     .line { max-width: 32rem; font-size: clamp(1.125rem, 3.4vw, 1.375rem); line-height: 1.45; }
     blockquote { align-self: flex-start; max-width: 90%; box-sizing: border-box; margin: 0; padding: var(--space-3) var(--space-4); border-radius: 20px; background: rgba(244, 239, 230, 0.14); font-size: var(--font-lg); line-height: 1.4; overflow-wrap: anywhere; }
+    .sent { max-width: 90%; }
+    .sent.mine { align-self: flex-end; }
     blockquote.mine { align-self: flex-end; background: var(--tone-accent); color: var(--tone); }
     ul { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
     li { padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: rgba(244, 239, 230, 0.14); font-size: var(--font-lg); overflow-wrap: anywhere; }

@@ -25,6 +25,7 @@ export function groupCards(s, { nameOf, group = null, now = Date.now() }) {
 		line: `${nameOf(s.first.who)} sent the first message, ${span(now - s.first.ms)} ago.`,
 		messageId: s.first.id,
 		quote: s.first.text ? { mine: s.first.who === -1, text: s.first.text } : undefined,
+		sent: s.first.files && { mine: s.first.who === -1, files: s.first.files },
 	});
 	if (s.months.length >= 3) {
 		cards.push({
@@ -72,6 +73,7 @@ export function groupCards(s, { nameOf, group = null, now = Date.now() }) {
 			line: `${nameOf(s.hit.who)} sent it on ${fmt.date(s.hit.ms)}. No message here got more.`,
 			messageId: s.hit.id,
 			quote: s.hit.text ? { mine: s.hit.who === -1, text: s.hit.text } : undefined,
+			sent: s.hit.files && { mine: s.hit.who === -1, files: s.hit.files },
 		});
 	}
 	if (crowd && s.quietest.count < s.total / s.people / 3) {

@@ -13,16 +13,19 @@
       people   how many are in the group
       labelOf  (handle key) => what to call them, in a group
       id       a message to open at; otherwise the latest
+      canAdd   whether its folder could still be dropped here, for the photos
       onback   { label, go() } for a button back to where you came from
 -->
 <script>
     import { onMount, tick } from "svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import { stretch, monthStarts, search, highlight } from "./lib/conversation.js";
+    import Attachments from "./Attachments.svelte";
+    import { folder } from "./lib/folder.svelte.js";
     import Tapbacks from "./Tapbacks.svelte";
     import * as fmt from "./lib/format.js";
 
-    let { words, keys = [], group, name, people = 0, labelOf = () => name, id = null, onback = null } = $props();
+    let { words, keys = [], group, name, people = 0, labelOf = () => name, id = null, canAdd = false, onback = null } = $props();
 
     const STEP = 80; // messages added at a time
     const MOST = 320; // on the page at once
@@ -149,6 +152,7 @@
         showHit(hit + (e.shiftKey ? -1 : 1));
     }
 
+    const sender = (m) => (m.mine ? "You" : people ? (m.from ? labelOf(m.from) : "Someone") : name);
     const time = (ms) => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     const day = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     const monthName = (m) => new Date(m.year, m.month, 1).toLocaleDateString("en-US", { month: "long" });
@@ -182,6 +186,7 @@
                 <button type="button" onclick={() => jumpTo(total - 1, { block: "end" })} disabled={!talk}>Latest</button>
             </div>
         </div>
+        {#if canAdd && !folder.open && talk?.files.size}<p class="hint">To see photos and files, drop the whole Messages folder or iPhone backup here.</p>{/if}
     </header>
 
     {#if error}
@@ -197,11 +202,14 @@
                     <li data-i={m.i} class:mine={m.mine} class:ends={m.endsCluster}>
                         {#if m.newDay}<h3>{day(m.ms)}</h3>{/if}
                         {#if people && !m.mine && (m.startsCluster || m.newDay)}<span class="sender">{m.from ? labelOf(m.from) : "Someone"}</span>{/if}
-                        <div class="bubble" class:marked={m.i === marked} class:note={m.text === null} title={time(m.ms)}>
-                            <span class="sr">{m.mine ? "You" : people ? (m.from ? labelOf(m.from) : "Someone") : name}: </span>{#if m.text === null}{m.media ? "Photo, video or file" : "Message with no text"}{:else}{#each highlight(m.text, query) as part, p (p)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/if}
-                        </div>
+                        {#if m.files}
+                            <div class="sent" class:marked={m.i === marked} title={time(m.ms)}><span class="sr">{sender(m)}: </span><Attachments files={m.files} /></div>
+                        {/if}
+                        {#if !m.files || m.text !== null}<div class="bubble" class:marked={m.i === marked} class:note={m.text === null} title={time(m.ms)}>
+                            <span class="sr">{sender(m)}: </span>{#if m.text === null}{m.media ? "Photo, video or file" : "Message with no text"}{:else}{#each highlight(m.text, query) as part, p (p)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/if}
+                        </div>{/if}
                         {#if m.taps}<Tapbacks taps={m.taps} {labelOf} />{/if}
-                        {#if m.media && m.text !== null}<span class="time">with an attachment</span>{/if}
+                        {#if m.media && !m.files && m.text !== null}<span class="time">with an attachment</span>{/if}
                         {#if m.endsCluster}<span class="time num">{time(m.ms)}</span>{/if}
                     </li>
                 {/each}
@@ -268,9 +276,12 @@
         white-space: pre-wrap;
         overflow-wrap: anywhere;
     }
+    .sent { display: flex; max-width: min(80%, 32rem); margin-bottom: 2px; border-radius: 18px; color: var(--text-2); }
+    .mine .sent { justify-content: flex-end; }
+    .hint { margin: 0; font-size: var(--font-xs); color: var(--text-2); }
     .mine .bubble { background: var(--accent); color: var(--on-accent); }
     .bubble.note { font-size: var(--font-sm); font-style: italic; background: none; border: 1px solid var(--border-strong); color: var(--text-2); }
-    .bubble.marked { outline: 3px solid var(--tone-warn); outline-offset: 2px; }
+    .marked { outline: 3px solid var(--tone-warn); outline-offset: 2px; }
     mark { border-radius: 3px; background: #ffd84d; color: #15130f; }
     .sender { margin: var(--space-1) 13px 3px; font-size: var(--font-xs); font-weight: var(--weight-medium); color: var(--text-2); }
     .time { margin: 3px 6px 0; font-size: var(--font-2xs); color: var(--text-3); }

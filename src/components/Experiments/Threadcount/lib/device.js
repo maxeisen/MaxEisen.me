@@ -2,6 +2,7 @@
 // where those are kept.
 
 export const MAC_PATH = "~/Library/Messages/chat.db";
+export const MAC_LIBRARY = "~/Library";
 export const MAC_CONTACTS = "~/Library/Application Support/AddressBook";
 export const MAC_BACKUPS = "~/Library/Application Support/MobileSync/Backup";
 /** iTunes from Apple's site, then Apple Devices or iTunes from the Microsoft Store. */

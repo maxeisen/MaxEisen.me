@@ -17,7 +17,7 @@
     import Button from "../../../lib/ui/Button.svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import Tabs from "../../../lib/ui/Tabs.svelte";
-    import { deviceOf, MAC_PATH, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
+    import { deviceOf, MAC_PATH, MAC_LIBRARY, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
 
     let { busy, stage, error, notice, onchoose, ondemo } = $props();
 
@@ -80,6 +80,7 @@
                 <Button onclick={() => copyAndChoose(MAC_PATH)}>Copy location and choose files</Button>
                 <Button variant="ghost" onclick={ondemo}>Try it with sample data</Button>
             </div>
+            <p class="hint">Want your photos in there too? In Finder, press <kbd>⇧⌘G</kbd>, go to {@render path(MAC_LIBRARY)}, and drag the Messages folder onto this page instead.</p>
             <details>
                 <summary>Didn't work?</summary>
                 <ul>

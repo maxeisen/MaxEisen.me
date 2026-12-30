@@ -13,6 +13,7 @@ import { openDatabase, SqliteError } from "./sqlite.js";
 import { handleKey } from "./handles.js";
 import { messageText } from "./messageText.js";
 import { standing, tapWord } from "./tapbacks.js";
+import { attachmentOf } from "./attachments.js";
 
 // Messages' dates count from 2001-01-01 UTC: in seconds in older databases,
 // nanoseconds since macOS 10.13 / iOS 11.
@@ -245,7 +246,32 @@ export function readGroups({ db, handles, handleIndex, chatMembers }) {
 }
 
 /**
+ * What was sent in each message besides words, by message ROWID; null for one
+ * that has only a link preview's parts.
+ *
+ * @param {ReturnType<typeof openChat>} chat
+ * @returns {Map<number, import("./attachments.js").Attachment[] | null>}
+ */
+export function readAttachments({ db }) {
+	const out = new Map();
+	const tables = new Set(db.tables().map((t) => t.toLowerCase()));
+	if (!tables.has("attachment") || !tables.has("message_attachment_join")) return out;
+	const files = new Map();
+	for (const [rowid, path, type, name, sticker, hidden] of db.rows("attachment", ["rowid", "filename", "mime_type", "transfer_name", "is_sticker", "hide_attachment"])) {
+		files.set(rowid, attachmentOf({ path, type, name, sticker, hidden }));
+	}
+	for (const [messageId, attachmentId] of db.rows("message_attachment_join", ["message_id", "attachment_id"])) {
+		if (!files.has(attachmentId)) continue;
+		const file = files.get(attachmentId);
+		if (!out.get(messageId)) out.set(messageId, file && [file]);
+		else if (file) out.get(messageId).push(file);
+	}
+	return out;
+}
+
+/**
  * @typedef {{ id: number, ms: number, mine: boolean, key: string | null, text: string | null, media: boolean, service: string | null,
+ *   files?: import("./attachments.js").Attachment[],
  *   taps?: { mine: boolean, key: string | null, kind: number, emoji: string | null }[] }} WordRow
  *   key: one-on-one, the other person; in a group, who sent it (null for you, or if it isn't known)
  */
@@ -261,6 +287,7 @@ export function wordRows(chat) {
 	const { db, handles, handleIndex, chatMembers, chatOf } = chat;
 	const keyOf = (hid) => handles[handleIndex.get(hid)]?.key ?? null;
 	const taps = readTapbacks(chat);
+	const files = readAttachments(chat);
 	const groups = readGroups(chat).map((g) => ({ ...g, rows: [] }));
 	const groupOf = new Map(groups.flatMap((g) => g.chats.map((c) => [c, g])));
 
@@ -276,6 +303,8 @@ export function wordRows(chat) {
 		const key = group ? (mine ? null : keyOf(hid)) : keyOf(members ? members.values().next().value : hid);
 		if (!group && key === null) continue;
 		const row = { id: rowid, ms, mine: !!mine, key, text: messageText(text, body), media: !!attachments, service: service ?? null };
+		if (files.get(rowid)) row.files = files.get(rowid);
+		else if (files.has(rowid)) row.media = false;
 		const on = taps.get(rowid);
 		if (on) row.taps = on.map((t) => ({ mine: t.mine, key: t.mine ? null : keyOf(t.hid), kind: t.kind, emoji: t.emoji }));
 		(group ? group.rows : direct).push(row);

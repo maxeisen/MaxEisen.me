@@ -9,12 +9,13 @@ const MESSAGES = new RegExp(`^(chat\\.db|sms\\.db|${BACKUP_FILE})$`, "i");
 const CONTACTS = new RegExp(`^(AddressBook-v\\d+\\.abcddb|AddressBook\\.sqlitedb|${BACKUP_CONTACTS})$`, "i");
 
 /**
- * @param {(File | { file: File, dir: string })[]} items  dir: where it was, if it came out of a folder
- * @returns {{ db: File | null, wal: File | null, vcards: File[], books: { db: File, wal: File | null }[] }}
+ * @param {(File | { file: File, dir: string, folder?: Function })[]} items  dir: where it was, if it came out of a folder
+ * @returns {{ db: File | null, wal: File | null, vcards: File[], books: { db: File, wal: File | null }[], folder: Function | null }}
+ *   folder: opens more files from the one the database was in (folders.js)
  *   books: address book databases, one for each account
  */
 export function sortFiles(items) {
-	const out = { db: null, wal: null, vcards: [], books: [] };
+	const out = { db: null, wal: null, vcards: [], books: [], folder: null };
 	const dbs = [];
 	const bookWals = new Map(); // where, and what it's for → the -wal
 	for (const item of items) {
@@ -35,6 +36,7 @@ export function sortFiles(items) {
 	out.db = dbs.find((f) => MESSAGES.test(f.name)) ?? dbs.sort((a, b) => b.size - a.size)[0] ?? null;
 	// A -wal belongs only to its own database.
 	if (out.wal && out.db && out.wal.name.toLowerCase() !== `${out.db.name.toLowerCase()}-wal`) out.wal = null;
+	out.folder = items.find((i) => i.file && i.file === out.db)?.folder ?? null;
 	return out;
 }
 

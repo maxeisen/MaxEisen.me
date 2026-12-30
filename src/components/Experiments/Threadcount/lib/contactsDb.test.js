@@ -51,7 +51,7 @@ describe("sortFiles", () => {
 
 	it("still takes loose files as before", () => {
 		const [db, wal, vcf] = [file("chat.db"), file("chat.db-wal"), file("me.vcf")];
-		expect(sortFiles([vcf, wal, db])).toEqual({ db, wal, vcards: [vcf], books: [] });
+		expect(sortFiles([vcf, wal, db])).toEqual({ db, wal, vcards: [vcf], books: [], folder: null });
 		const renamed = file("renamed");
 		expect(sortFiles([renamed]).db).toBe(renamed);
 	});
@@ -82,6 +82,9 @@ describe("dropped", () => {
 		const found = await drop(one);
 		expect(found.db).toBe(one["3d"][BACKUP_FILE]);
 		expect(found.books[0].db).toBe(one[31][BACKUP_CONTACTS]);
+		// The rest of that backup can be opened later, by path.
+		expect(await found.folder(["3d", "other"])).toBe(one["3d"].other);
+		expect(await found.folder(["99", "nothing"])).toBeNull();
 		const both = { old: backup(5), recent: backup(9) };
 		const latest = await drop(both);
 		expect(latest.db).toBe(both.recent["3d"][BACKUP_FILE]);
@@ -92,6 +95,6 @@ describe("dropped", () => {
 		const name = "AddressBook-v22.abcddb";
 		const found = await drop({ [name]: file(name), Sources: { A: { [name]: file(name), [`${name}-wal`]: file(`${name}-wal`) }, B: { [name]: file(name) } } });
 		expect(found.books.map((b) => !!b.wal)).toEqual([false, true, false]);
-		expect(await drop({ photos: { "a.jpg": file("a.jpg") } })).toEqual({ db: null, wal: null, vcards: [], books: [] });
+		expect(await drop({ photos: { "a.jpg": file("a.jpg") } })).toEqual({ db: null, wal: null, vcards: [], books: [], folder: null });
 	});
 });

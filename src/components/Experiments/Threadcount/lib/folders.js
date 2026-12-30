@@ -19,14 +19,25 @@ const MOST_INSIDE = 60; // folders looked into, one level down
 const ask = (dir, method, name) => new Promise((resolve) => dir[method](name, {}, resolve, () => resolve(null)));
 const fileOf = (entry) => new Promise((resolve, reject) => entry.file(resolve, reject));
 
-async function find(dir, path) {
+async function walk(dir, path) {
 	let at = dir;
 	for (const name of path.slice(0, -1)) {
 		at = await ask(at, "getDirectory", name);
 		if (!at) return null;
 	}
 	const entry = await ask(at, "getFile", path[path.length - 1]);
-	return entry && { file: await fileOf(entry), dir: at.fullPath };
+	return entry && { entry, at };
+}
+
+/** Opens one more file from the folder, later and by its path: a photo from a conversation. */
+const within = (dir) => async (path) => {
+	const found = await walk(dir, path);
+	return found && fileOf(found.entry);
+};
+
+async function find(dir, path) {
+	const found = await walk(dir, path);
+	return found && { file: await fileOf(found.entry), dir: found.at.fullPath, folder: within(dir) };
 }
 
 async function foldersIn(dir) {
@@ -59,7 +70,7 @@ async function search(dir) {
  * was dropped can't be asked for later.
  *
  * @param {DataTransfer} transfer
- * @returns {Promise<(File | { file: File, dir: string })[]>}
+ * @returns {Promise<(File | { file: File, dir: string, folder: (path: string[]) => Promise<File | null> })[]>}
  */
 export function dropped(transfer) {
 	const entries = [...(transfer.items ?? [])].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry?.() ?? null);
@@ -69,4 +80,16 @@ export function dropped(transfer) {
 }
 
 /** What a folder picker gave, for sortFiles(). */
-export const picked = (files) => [...files].map((file) => ({ file, dir: file.webkitRelativePath.split("/").slice(0, -1).join("/") }));
+export function picked(files) {
+	const all = [...files];
+	let at = null; // path → file, made if it's ever needed
+	return all.map((file) => {
+		const dir = file.webkitRelativePath.split("/").slice(0, -1).join("/");
+		const root = file.name === BACKUP_FILE ? dir.replace(/\/3d$/, "") : dir;
+		const folder = async (path) => {
+			at ??= new Map(all.map((f) => [f.webkitRelativePath, f]));
+			return at.get([root, ...path].join("/")) ?? null;
+		};
+		return { file, dir, folder };
+	});
+}

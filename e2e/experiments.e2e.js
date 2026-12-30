@@ -320,3 +320,73 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await computer.close();
 	await phone.close();
 });
+
+test("threadcount shows the photos in a dropped Messages folder", async ({ page }, info) => {
+	const { sqlite, makeDb, CHAT_SCHEMA, toAppleNs } = await import("../src/components/Experiments/Threadcount/lib/testDb.js");
+	const fs = await import("node:fs");
+	test.skip(!sqlite, "needs node:sqlite");
+	const { bytes } = makeDb((db) => {
+		db.exec(CHAT_SCHEMA);
+		db.exec("INSERT INTO handle (ROWID, id, service) VALUES (1, '+14165550101', 'iMessage'), (2, '+14165550102', 'iMessage'), (3, '+14165550103', 'iMessage'); INSERT INTO chat (ROWID, guid, display_name) VALUES (1, 'a', 'Crew'); INSERT INTO chat_handle_join VALUES (1, 1), (1, 2), (1, 3)");
+		const put = (id, text, from, mine, type = 0, target = null) => {
+			db.prepare("INSERT INTO message (ROWID, guid, text, handle_id, date, is_from_me, associated_message_type, associated_message_guid, cache_has_attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, `m${id}`, text, from, toAppleNs(Date.UTC(2026, 0, 1) + id * 60_000), mine, type, target, text ? 0 : 1);
+			db.prepare("INSERT INTO chat_message_join (chat_id, message_id) VALUES (1, ?)").run(id);
+		};
+		put(1, "hello", 1, 0);
+		put(2, null, 0, 1);
+		for (const n of [1, 2, 3]) put(2 + n, "Loved an image", n, 0, 2000, "p:0/m2");
+		put(6, null, 2, 0);
+		put(7, null, 3, 0);
+		const add = db.prepare("INSERT INTO attachment (ROWID, guid, filename, mime_type, transfer_name) VALUES (?, ?, ?, ?, ?)");
+		add.run(1, "1", "~/Library/Messages/Attachments/ab/11/G/IMG_1.png", "image/png", "IMG_1.png");
+		add.run(2, "2", "~/Library/Messages/Attachments/ab/11/G/IMG_2.png", "image/png", "IMG_2.png");
+		add.run(3, "3", "~/Library/Messages/Attachments/ab/11/G/menu.pdf", "application/pdf", "menu.pdf");
+		db.exec("INSERT INTO message_attachment_join VALUES (2, 1), (6, 2), (7, 3)");
+	});
+	const dir = info.outputPath("Messages");
+	fs.mkdirSync(`${dir}/Attachments/ab/11/G`, { recursive: true });
+	fs.writeFileSync(`${dir}/chat.db`, bytes);
+	fs.copyFileSync("public/img/threadcount/share.png", `${dir}/Attachments/ab/11/G/IMG_1.png`);
+	fs.writeFileSync(`${dir}/Attachments/ab/11/G/menu.pdf`, "%PDF-1.4");
+
+	await page.goto("/threadcount");
+	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
+	const talk = page.getByRole("dialog", { name: "Conversation with Crew" });
+	const open = async () => {
+		await page.getByRole("tab", { name: "Groups" }).click();
+		await page.getByRole("button", { name: "Read the conversation" }).click();
+	};
+	// The database alone: what each was, and how to see them.
+	await page.locator("input[type=file]").first().setInputFiles(`${dir}/chat.db`);
+	await open();
+	await expect(talk.getByText("Photo", { exact: true })).toHaveCount(2);
+	await expect(talk.getByText("menu.pdf")).toBeVisible();
+	await expect(talk.getByText(/drop the whole Messages folder/)).toBeVisible();
+
+	// The whole folder, dropped as a real one is.
+	const cdp = await page.context().newCDPSession(page);
+	const data = { items: [], files: [dir], dragOperationsMask: 1 };
+	for (const type of ["dragEnter", "dragOver", "drop"]) await cdp.send("Input.dispatchDragEvent", { type, x: 200, y: 200, data });
+	await expect(talk).toBeHidden();
+	await open();
+	const photo = talk.getByRole("button", { name: "Open photo" });
+	await expect(photo).toHaveCount(1);
+	expect(await photo.locator("img").evaluate(async (img) => (await img.decode(), img.naturalWidth))).toBe(1200);
+	await expect(talk.getByText("Not in this folder")).toBeVisible(); // still in iCloud
+	await expect(talk.getByText(/drop the whole Messages folder/)).toHaveCount(0);
+	const download = page.waitForEvent("download");
+	await talk.getByRole("button", { name: "Save menu.pdf" }).click();
+	expect((await download).suggestedFilename()).toBe("menu.pdf");
+
+	await photo.click();
+	const viewer = page.getByRole("dialog", { name: "Photo" });
+	await expect(viewer.getByRole("img", { name: "Photo" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(viewer).toBeHidden();
+	await expect(talk).toBeVisible(); // only the photo closed
+	await talk.getByRole("button", { name: "Close", exact: true }).click();
+
+	// The most-reacted message was that photo; a shared picture leaves it out.
+	const hit = page.getByRole("listitem").filter({ hasText: "The Greatest Hit" });
+	await expect(hit.locator("img")).toBeVisible();
+});

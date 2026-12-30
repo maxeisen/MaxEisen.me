@@ -27,6 +27,7 @@
     import Card from "../../../lib/ui/Card.svelte";
     import Button from "../../../lib/ui/Button.svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
+    import Attachments from "./Attachments.svelte";
     import StoryFigure from "./StoryFigure.svelte";
     import StoryPlayer from "./StoryPlayer.svelte";
     import Quiz from "./Quiz.svelte";
@@ -179,6 +180,7 @@
                 <h3>{c.kicker}</h3>
                 <p class="big">{c.big}</p>
                 <p class="line">{c.line}</p>
+                {#if c.sent}<div class="sent" class:mine={c.sent.mine}><Attachments files={c.sent.files.slice(0, 1)} /></div>{/if}
                 {#if c.quote}<blockquote class:mine={c.quote.mine}>{c.quote.text}</blockquote>{/if}
                 {#if c.chips}<ul class="chips">{#each c.chips as chip (chip)}<li>{chip}</li>{/each}</ul>{/if}
                 <div class="foot">
@@ -272,6 +274,8 @@
         overflow: hidden;
     }
     blockquote.mine { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+    .sent { max-width: 92%; }
+    .sent.mine { align-self: flex-end; }
     .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
     .chips li { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--text-strong); font-size: var(--font-xs); overflow-wrap: anywhere; }
 
