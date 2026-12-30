@@ -49,11 +49,11 @@
     "extract-zip": "npm:@electron-internal/extract-zip@^1.0.5",
     "toml": "5.0.1",
     "zod": "^4.6.6",
-    "tar": "^8.0.5",
+    "tar": "^8.2.3",
     "glob@>=13 <14": "^14.0.7",
     "readdir-glob": {
-      "minimatch": "^11.0.10"
+      "minimatch": "^11.0.31"
     },
-    "minimatch@>=10 <11": "^11.0.10"
+    "minimatch@>=10 <11": "^11.0.31"
   }
 }
