@@ -48,13 +48,16 @@
     let dragging = $state(false);
     let fileInput = $state(null);
 
+    // The files' bytes, kept because the originals may change, or a File if
+    // the database is very large (lib/reader.worker.js).
     let dbFile = $state.raw(null);
     let walFile = $state.raw(null);
+    let dbName = "";
     let worker = null;
     let demo = $state(false); // showing made-up messages (lib/demo.js)
     const now = Date.now();
 
-    function read(db, wal) {
+    function read(db, wal, name = db.name) {
         worker?.terminate();
         worker = new Worker(new URL("./lib/reader.worker.js", import.meta.url), { type: "module" });
         busy = true;
@@ -65,8 +68,9 @@
             else {
                 if (msg.type === "done") {
                     data = msg.result;
-                    dbFile = msg.db; // copies, safe to read again later
+                    dbFile = msg.db ?? new File([db], name); // a new one each time, so Ask rebuilds
                     walFile = msg.wal;
+                    dbName = name;
                 }
                 else error = msg.message;
                 busy = false;
@@ -97,8 +101,8 @@
         }
         if (db) {
             read(db, wal);
-        } else if (wal && dbFile && wal.name.toLowerCase() === `${dbFile.name.toLowerCase()}-wal`) {
-            read(dbFile, wal);
+        } else if (wal && dbFile && wal.name.toLowerCase() === `${dbName.toLowerCase()}-wal`) {
+            read(dbFile, wal, dbName);
         } else if (!vcards.length) {
             error = wal ? "That's only the -wal file. Add chat.db with it." : "Nothing to read there. Choose chat.db.";
         }

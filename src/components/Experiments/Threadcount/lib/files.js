@@ -23,3 +23,20 @@ export function sortFiles(files) {
 	if (out.wal && out.db && out.wal.name.toLowerCase() !== `${out.db.name.toLowerCase()}-wal`) out.wal = null;
 	return out;
 }
+
+/** Above this the page keeps the File, not its bytes: at 1.6 GB a copy crashes Safari. */
+export const MOST_KEPT = 500 * 2 ** 20;
+
+/** Why a File that was read once can't be read again. */
+export const CHANGED = "Messages has changed this file since you opened it. Click Start over, then choose it again.";
+export const isUnreadable = (err) => err?.name === "NotReadableError" || err?.name === "NotAllowedError" || err?.name === "NotFoundError";
+
+/**
+ * What a worker was handed, as bytes: a File just picked, or the bytes the
+ * page kept from reading one (see reader.worker.js).
+ * @param {File | Uint8Array | null} source
+ */
+export async function bytesOf(source) {
+	if (!source || source instanceof Uint8Array) return source ?? null;
+	return new Uint8Array(await source.arrayBuffer());
+}

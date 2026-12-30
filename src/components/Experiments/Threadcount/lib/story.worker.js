@@ -3,7 +3,7 @@
 // reader.worker.js's counts, so it happens here, after the numbers are up.
 // Nothing is sent anywhere.
 //
-// in:  { type: "load", db: File, wal: File | null } | { type: "demo", now }   first, once
+// in:  { type: "load", db: File | Uint8Array, wal: Uint8Array | null } | { type: "demo", now }   first, once
 //      { type: "story", id, keys, now }     → buildStory()
 //      { type: "quiz", id, keys }           → buildQuiz()
 //      { type: "groups", id }               → groupList()
@@ -15,6 +15,7 @@
 // out: { id, result } | { id, error }
 
 import { openChat, wordRows } from "./chatdb.js";
+import { bytesOf, isUnreadable, CHANGED } from "./files.js";
 import { buildStory } from "./story.js";
 import { buildAwards, groupList } from "./group.js";
 import { buildQuiz, buildGroupQuiz } from "./quiz.js";
@@ -24,9 +25,7 @@ import { makeDemo } from "./demo.js";
 let rows = null; // Promise of wordRows()
 
 async function load({ db, wal }) {
-	const bytes = new Uint8Array(await db.arrayBuffer());
-	const walBytes = wal ? new Uint8Array(await wal.arrayBuffer()) : null;
-	return wordRows(openChat(bytes, { wal: walBytes }));
+	return wordRows(openChat(await bytesOf(db), { wal: await bytesOf(wal) }));
 }
 
 const theirs = (direct, keys) => {
@@ -54,7 +53,7 @@ self.onmessage = async ({ data: msg }) => {
 		try {
 			self.postMessage({ id: msg.id, result: ANSWERS[msg.type](await rows, msg) });
 		} catch (err) {
-			self.postMessage({ id: msg.id, error: `Couldn't read the words in your messages (${err?.message || err}).` });
+			self.postMessage({ id: msg.id, error: isUnreadable(err) ? CHANGED : `Couldn't read the words in your messages (${err?.message || err}).` });
 		}
 	}
 };
