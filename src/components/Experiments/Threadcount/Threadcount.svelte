@@ -26,6 +26,8 @@
     import { sortFiles } from "./lib/files.js";
     import { handleKey } from "./lib/handles.js";
     import AskCard from "./AskCard.svelte";
+    import StoryCard from "./StoryCard.svelte";
+    import { makeDemo } from "./lib/demo.js";
     import * as fmt from "./lib/format.js";
 
     // --- reading --------------------------------------------------------------
@@ -41,6 +43,7 @@
     let dbFile = $state.raw(null);
     let walFile = $state.raw(null);
     let worker = null;
+    let demo = $state(false); // showing made-up messages (lib/demo.js)
     const now = Date.now();
 
     function read(db, wal) {
@@ -70,6 +73,7 @@
 
     async function addFiles(list) {
         const { db, wal, vcards } = sortFiles([...list]);
+        if (demo) startOver(); // real files never mix with made-up ones
         error = "";
         notice = "";
         if (vcards.length) {
@@ -103,7 +107,16 @@
         dragging = true;
     }
 
+    function startDemo() {
+        startOver();
+        const made = makeDemo(now);
+        data = made.data;
+        cards = made.cards;
+        demo = true;
+    }
+
     function startOver() {
+        demo = false;
         worker?.terminate();
         worker = null;
         data = null;
@@ -142,6 +155,9 @@
     const namePairs = $derived(cards.flatMap((c) => c.keys.map((k) => [k, c.name])));
     const chosenKeys = $derived(chosen ? grouping.people[chosen.i].handles.map(handleKey) : []);
 
+    // What the story reads its words from.
+    const storySource = $derived(demo ? { demo: true, now } : dbFile ? { db: dbFile, wal: walFile } : null);
+
     // --- the year chart -------------------------------------------------------
     const W = 720;
     const H = 160;
@@ -164,6 +180,9 @@
             : [],
     );
 
+    // /experiments/threadcount?demo opens on the sample, for sending to people.
+    if (new URLSearchParams(window.location.search).has("demo")) startDemo();
+
     const pickerId = `${Math.random().toString(36).slice(2, 9)}-person`;
 </script>
 
@@ -181,7 +200,7 @@
     <PageHeader
         kicker="Experiment"
         title="threadcount"
-        subtitle="Your iMessage history in numbers. Drop in the Messages database from your Mac: it's read right here in your browser and never uploaded."
+        subtitle="The story of you and the people you text, told by your own iMessage history. It's read right here in your browser and never uploaded."
     />
 
     <input
@@ -196,6 +215,12 @@
     />
 
     {#if !data}
+        {#if !busy}
+            <section class="try surface" aria-label="Sample">
+                <p><strong>Just looking?</strong> See the story of a made-up friendship first. No file needed.</p>
+                <Button onclick={startDemo}>Try it with sample data</Button>
+            </section>
+        {/if}
         <div class="intro">
             <Card title="Get your messages file">
                 <ol class="steps">
@@ -244,20 +269,38 @@
     {:else}
         <div class="toolbar">
             <p class="hint">
+                {#if demo}<strong>Sample data: these people and messages are made up.</strong>{/if}
                 {fmt.int(ov.total)} messages from {fmt.date(ov.first)} to {fmt.date(ov.last)}{named ? ` · ${fmt.int(named)} people named` : ""}.
                 {#if notice}<span role="status">{notice}</span>{/if}
                 {#if error}<span class="error" role="alert">{error}</span>{/if}
             </p>
             <div class="inline">
                 {#if busy}<span class="hint busy-inline"><Spinner size={16} stroke={2} /> {stage}…</span>{/if}
-                <Button variant="ghost" onclick={() => fileInput.click()}>{named ? "Replace names" : "Add names (.vcf)"}</Button>
-                <Button variant="ghost" onclick={startOver}>Start over</Button>
+                {#if demo}
+                    <Button onclick={startOver}>Use my own messages</Button>
+                {:else}
+                    <Button variant="ghost" onclick={() => fileInput.click()}>{named ? "Replace names" : "Add names (.vcf)"}</Button>
+                    <Button variant="ghost" onclick={startOver}>Start over</Button>
+                {/if}
             </div>
         </div>
 
         {#if ov.total === 0}
             <Card><p class="card-empty">There are no messages in this file.</p></Card>
         {:else}
+            {#if chosen && storySource}
+                <StoryCard
+                    source={storySource}
+                    keys={chosenKeys}
+                    name={label(chosen.i)}
+                    named={grouping.people[chosen.i].named}
+                    people={ranked.map((p) => ({ i: p.i, label: label(p.i) }))}
+                    selected={chosen.i}
+                    onselect={(i) => (selected = i)}
+                    {now}
+                />
+            {/if}
+
             <section class="surface headline" aria-label="Totals">
                 <StatGrid min={150}>
                     <Stat size="xl" label="Messages" value={fmt.int(ov.total)} note="Not counting tapbacks" />
@@ -280,7 +323,9 @@
                 </div>
             </section>
 
-            <AskCard {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
+            {#if !demo}
+                <AskCard {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
+            {/if}
 
             <div class="grid">
                 <Card title="By year">
@@ -323,9 +368,9 @@
                 <Card title="You">
                     <StatGrid min={140}>
                         <Stat
-                            label="Your reply time"
+                            label="Your median reply time"
                             value={fmt.duration(myReply.median)}
-                            note={myReply.count ? `Typical (median). Average ${fmt.duration(myReply.mean)}, over ${fmt.int(myReply.count)} replies` : "No replies to time"}
+                            note={myReply.count ? `Half of your ${fmt.int(myReply.count)} replies were faster` : "No replies to time"}
                         />
                         <Stat
                             label="Longest streak"
@@ -349,8 +394,8 @@
                         </div>
                         <StatGrid min={130}>
                             <Stat label="Messages" value={fmt.int(chosen.count)} note="{fmt.int(chosen.sent)} sent · {fmt.int(chosen.received)} received" />
-                            <Stat label="Their reply time" value={fmt.duration(chosen.theirReply.median)} note={chosen.theirReply.count ? `Average ${fmt.duration(chosen.theirReply.mean)}` : "Nothing to time"} />
-                            <Stat label="Your reply time" value={fmt.duration(chosen.myReply.median)} note={chosen.myReply.count ? `Average ${fmt.duration(chosen.myReply.mean)}` : "Nothing to time"} />
+                            <Stat label="Their median reply time" value={fmt.duration(chosen.theirReply.median)} note={chosen.theirReply.count ? `Over ${fmt.int(chosen.theirReply.count)} replies` : "Nothing to time"} />
+                            <Stat label="Your median reply time" value={fmt.duration(chosen.myReply.median)} note={chosen.myReply.count ? `Over ${fmt.int(chosen.myReply.count)} replies` : "Nothing to time"} />
                             <Stat
                                 label="Longest streak"
                                 value={chosen.streak.days ? `${fmt.int(chosen.streak.days)} day${chosen.streak.days === 1 ? "" : "s"}` : "—"}
@@ -369,7 +414,8 @@
         <ul class="how">
             <li>Your Mac keeps your Messages history in one SQLite database, <code>chat.db</code>. This page reads it with a small SQLite reader written for it, in a background worker, and folds in <code>chat.db-wal</code> (writes Messages hasn't merged into the main file yet) so the newest messages count.</li>
             <li>Every message anyone sent counts, in group chats too. Tapbacks and group events (renames, people joining) don't.</li>
-            <li>Streaks and reply times only look at one-on-one conversations. A <strong>streak</strong> is a run of calendar days on which you both sent something. A <strong>reply time</strong> runs from someone's last message to the next one from the other side, counted only if it's within a day: a longer gap is a new conversation, not a slow reply.</li>
+            <li>Streaks and reply times only look at one-on-one conversations. A <strong>streak</strong> is a run of calendar days on which you both sent something. A <strong>reply time</strong> runs from someone's last message to the next one from the other side, counted only if it's within a day: a longer gap is a new conversation, not a slow reply. It's shown as a median, so a few very slow replies don't skew it.</li>
+            <li>The <strong>story</strong> reads one person's messages in a second worker. A conversation starts after eight quiet hours. A laugh counts for whoever wrote the message just before it. “Your dialect” is words and phrases you've both used, at least five times as often as in your other one-on-one chats. A shared picture is drawn in this tab, and leaves out names and message text unless you add them.</li>
             <li>An iMessage and an SMS thread with the same number count as one person, and a contacts file merges each person's numbers and emails.</li>
             <li><strong>Ask</strong> builds a plain table of your messages in this tab, with SQLite (compiled to WebAssembly), and sends only your question to OpenAI, which writes a query for that table. The query runs here, and you can read and change it. If it fails, the error goes back once for a fix.</li>
         </ul>
@@ -399,6 +445,16 @@
     .inline { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 
     /* --- before a file --- */
+    .try {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3) var(--space-5);
+        flex-wrap: wrap;
+        padding: var(--space-4) var(--space-5);
+        border-radius: var(--radius-lg);
+    }
+    .try p { margin: 0; font-size: var(--font-sm); line-height: var(--leading); color: var(--text); }
     .intro {
         display: grid;
         grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

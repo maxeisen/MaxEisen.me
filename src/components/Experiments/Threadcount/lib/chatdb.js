@@ -181,3 +181,27 @@ export function chatMemberRows({ handleId, chatMembers }) {
 	for (const [chatId, set] of chatMembers) for (const hid of set) out.push([chatId, handleId.get(hid)]);
 	return out;
 }
+
+/**
+ * One-on-one messages with their words, oldest first, for the story
+ * (story.js): the same messages readMessages() gives a handle to.
+ *
+ * @param {ReturnType<typeof openChat>} chat
+ * @returns {{ ms: number, mine: boolean, key: string, text: string | null }[]}
+ */
+export function storyRows({ db, handles, handleIndex, chatMembers, chatOf }) {
+	const out = [];
+	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody"];
+	for (const [rowid, date, mine, hid, assoc, itemType, text, body] of db.rows("message", cols)) {
+		if (assoc || itemType) continue;
+		const ms = appleDateToMs(date);
+		if (ms === null) continue;
+		const members = chatMembers.get(chatOf.get(rowid));
+		let h;
+		if (members) h = members.size === 1 ? handleIndex.get(members.values().next().value) : undefined;
+		else if (hid) h = handleIndex.get(hid);
+		if (h === undefined) continue;
+		out.push({ ms, mine: !!mine, key: handles[h].key, text: messageText(text, body) });
+	}
+	return out.sort((a, b) => a.ms - b.ms);
+}

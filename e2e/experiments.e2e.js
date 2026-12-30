@@ -54,3 +54,44 @@ test("threadcount fits a phone", async ({ page }) => {
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("threadcount's sample tells a story, and its picture leaves the name out until asked", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/experiments/threadcount");
+	await page.getByRole("button", { name: "Try it with sample data" }).click();
+	await expect(page.getByText("Sample data: these people and messages are made up.")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Where it started" })).toBeVisible();
+	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	expect(overflow).toBeLessThanOrEqual(0);
+
+	await page.getByRole("button", { name: "Share “Where it started”" }).click();
+	await expect(page.getByRole("dialog")).toBeVisible();
+	await expect(page.getByLabel("Show their name")).not.toBeChecked();
+	await expect(page.getByLabel("Show words from your messages")).not.toBeChecked();
+	const download = page.waitForEvent("download");
+	await page.getByRole("button", { name: "Save picture" }).click();
+	expect((await download).suggestedFilename()).toBe("threadcount-first.png");
+	await page.getByRole("button", { name: "Close" }).click();
+	await expect(page.getByRole("dialog")).toBeHidden();
+
+	// Play it through to the end, which leads on to the quiz.
+	await page.getByRole("button", { name: "Play the story" }).click();
+	const story = page.getByRole("dialog", { name: "Your story" });
+	// Light text on the dark card: the site's own p colour must not win.
+	await expect(story.locator(".big")).toHaveCSS("color", "rgb(244, 239, 230)");
+	const go = story.getByRole("button", { name: "Next" });
+	while (await go.isVisible()) await go.click();
+	await story.getByRole("button", { name: "Play “Who said it?”" }).click();
+	const quiz = page.getByRole("dialog", { name: "Who said it?" });
+	await quiz.getByRole("button", { name: "Start" }).click();
+	for (let i = 0; i < 8; i++) {
+		await quiz.locator(".choices button").first().click();
+		await expect(quiz.getByRole("status")).toContainText(/Right|Nope/);
+		await quiz.getByRole("button", { name: /Next|See your score/ }).click();
+	}
+	await expect(quiz.getByText(/\d out of 8/)).toBeVisible();
+	await quiz.getByRole("button", { name: "Done" }).click();
+
+	await page.getByRole("button", { name: "Use my own messages" }).click();
+	await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
+});
