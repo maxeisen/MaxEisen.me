@@ -239,3 +239,80 @@ test("threadcount makes a keepsake to save", async ({ page }) => {
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("threadcount goes from a computer to a phone and stays there, and analytics never sees the key", async ({ browser }) => {
+	const { sqlite, makeDb, CHAT_SCHEMA, toAppleNs } = await import("../src/components/Experiments/Threadcount/lib/testDb.js");
+	test.skip(!sqlite, "needs node:sqlite");
+	const { bytes } = makeDb((db) => {
+		db.exec(CHAT_SCHEMA);
+		db.exec("INSERT INTO handle (ROWID, id, service) VALUES (1, '+14165550101', 'iMessage'); INSERT INTO chat (ROWID, guid) VALUES (1, 'a'); INSERT INTO chat_handle_join VALUES (1, 1)");
+		for (let i = 1; i <= 40; i++) {
+			db.prepare("INSERT INTO message (ROWID, guid, text, handle_id, date, is_from_me) VALUES (?, ?, ?, 1, ?, ?)").run(i, `m${i}`, `hello number ${i}`, toAppleNs(Date.UTC(2026, 0, i)), i % 2);
+			db.prepare("INSERT INTO chat_message_join (chat_id, message_id) VALUES (1, ?)").run(i);
+		}
+	});
+	const held = new Map();
+	const server = async (route) => {
+		const req = route.request();
+		const q = new URL(req.url()).searchParams;
+		const [part, parts, method] = [q.get("part"), q.get("parts"), req.method()];
+		if (method === "DELETE") held.clear();
+		else if (method === "PUT") held.set(part, req.postDataBuffer());
+		else if (method === "POST") held.set("parts", Number(parts ?? 0));
+		else if (!held.has(part ?? "parts")) return route.fulfill({ status: 404, json: {} });
+		else if (part !== null) return route.fulfill({ body: held.get(part), contentType: "application/octet-stream" });
+		return route.fulfill({ json: { ok: true, parts: held.get("parts") } });
+	};
+	const computer = await browser.newContext();
+	const mac = await computer.newPage();
+	await mac.route("**/threadcount-handoff*", server);
+	await mac.goto("/experiments/threadcount");
+	await mac.locator("input[type=file]").first().setInputFiles({ name: "chat.db", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+	await mac.getByRole("button", { name: "Open on my phone" }).click();
+	const code = mac.getByRole("dialog", { name: "Open on my phone" });
+	await expect(code.getByRole("img", { name: /^QR code/ })).toBeVisible();
+	expect(held.size).toBe(2);
+
+	// Nothing here can read a QR code (handoff.test.js checks its link), so
+	// the phone opens one made the same way, from the sample.
+	const secret = await mac.evaluate(async () => {
+		const { send, linkFor } = await import("/src/components/Experiments/Threadcount/lib/handoff.js");
+		const { pack } = await import("/src/components/Experiments/Threadcount/lib/pack.js");
+		const { makeDemo } = await import("/src/components/Experiments/Threadcount/lib/demo.js");
+		const d = makeDemo(Date.now());
+		return linkFor(await send(await pack({ data: d.data, direct: d.rows, groups: d.groups, cards: d.cards })));
+	});
+
+	const phone = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 360, height: 800 } });
+	const page = await phone.newPage();
+	await page.route("**/threadcount-handoff*", server);
+	await page.route("**/gtag/js*", (r) => r.fulfill({ contentType: "text/javascript", body: "window.seenByAnalytics = location.href" }));
+	const asked = [];
+	page.on("request", (r) => asked.push(r.url() + (r.headers().referer ?? "")));
+	await page.goto(secret);
+	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
+	const key = new URL(secret).hash.slice("#phone=".length);
+	expect(await page.evaluate(() => window.seenByAnalytics)).toMatch(/\/experiments\/threadcount$/);
+	expect(asked.join().replace(secret, "")).not.toContain(key);
+	await expect.poll(() => held.size).toBe(0);
+	await expect(code.getByText("It's on your phone, and gone from our server.")).toBeVisible();
+
+	// The same code again, in the same tab: it's used, but what's kept here still opens.
+	await page.goto(secret);
+	await expect(page.getByRole("alert")).toContainText("This code has been used or has expired.");
+	expect(page.url()).not.toContain("#");
+	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
+
+	// And with no code at all.
+	await page.goto("/experiments/threadcount");
+	await page.getByRole("button", { name: /^Maya Okafor/ }).click();
+	await expect(page.getByRole("button", { name: "Play the story" })).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+	page.on("dialog", (d) => d.accept());
+	await page.getByRole("button", { name: "Remove from this phone" }).click();
+	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
+	await computer.close();
+	await phone.close();
+});

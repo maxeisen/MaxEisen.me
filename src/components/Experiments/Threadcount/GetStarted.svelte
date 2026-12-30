@@ -5,7 +5,7 @@
     Desktop, Documents, Downloads and the like as starting points. So the
     button puts the path on the clipboard first, ready for the picker's own
     Go to Folder. A phone has no way in at all, so there it offers to send
-    the link to a computer.
+    the link to a computer, which can send the messages back (ToPhone).
 
     Props
       busy, stage, error, notice   how reading is going
@@ -61,7 +61,7 @@
     {#if busy}
         <div class="busy" role="status" aria-live="polite"><Spinner size={28} stroke={2} /><p>{stage}…</p></div>
     {:else if device === "phone"}
-        <p class="body">Phones don't let websites read your messages. A Mac that gets your texts can, and so can an iPhone backup on any computer.</p>
+        <p class="body">Phones don't let websites read your messages, so start on a computer: a Mac that gets your texts, or any computer with an iPhone backup. Then choose “Open on my phone” there.</p>
         <div class="actions">
             <Button onclick={sendLink}>Send myself the link</Button>
             <Button variant="ghost" onclick={ondemo}>Try it with sample data</Button>
