@@ -95,3 +95,39 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	await page.getByRole("button", { name: "Use my own messages" }).click();
 	await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
 });
+
+test("threadcount shows a whole conversation, holds its place while scrolling, and searches it", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/experiments/threadcount?demo");
+	await page.getByRole("button", { name: "Read the conversation" }).first().click();
+	const talk = page.getByRole("dialog", { name: /^Conversation with/ });
+	const list = talk.getByRole("region", { name: "Messages" });
+	await expect(list.locator("li").first()).toBeVisible();
+
+	// Scrolling up adds older messages without moving the ones on screen.
+	const before = Number(await list.locator("li").first().getAttribute("data-i"));
+	const held = await list.evaluate(async (el) => {
+		el.scrollTop = 700;
+		const mid = () => [...el.querySelectorAll("li")].find((li) => li.getBoundingClientRect().top > 300);
+		const row = mid();
+		const i = row.dataset.i;
+		const top = row.getBoundingClientRect().top;
+		await new Promise((r) => setTimeout(r, 300));
+		return Math.abs(el.querySelector(`[data-i="${i}"]`).getBoundingClientRect().top - top);
+	});
+	expect(held).toBeLessThan(2);
+	expect(Number(await list.locator("li").first().getAttribute("data-i"))).toBeLessThan(before);
+	expect(await list.locator("li").count()).toBeLessThanOrEqual(320);
+
+	await talk.getByRole("button", { name: "First" }).click();
+	await expect(list.locator('[data-i="0"]')).toBeInViewport();
+	await talk.getByRole("searchbox").fill("goblin hour");
+	await expect(talk.getByRole("status")).toHaveText(/^1 of \d+$/);
+	await expect(list.locator(".marked mark")).toBeInViewport();
+	await expect(talk.getByRole("button", { name: "Latest" })).toBeInViewport({ ratio: 1 });
+	await expect(talk.getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 }); // jumping moves the list, not the dialog
+	await talk.getByRole("button", { name: "Older match" }).click();
+	await expect(talk.getByRole("status")).toHaveText(/^2 of \d+$/);
+	await talk.getByRole("button", { name: "Close conversation" }).click();
+	await expect(talk).toBeHidden();
+});

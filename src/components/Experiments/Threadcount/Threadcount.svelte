@@ -27,6 +27,8 @@
     import { handleKey } from "./lib/handles.js";
     import AskCard from "./AskCard.svelte";
     import StoryCard from "./StoryCard.svelte";
+    import Conversation from "./Conversation.svelte";
+    import { openWords } from "./lib/words.js";
     import { makeDemo } from "./lib/demo.js";
     import * as fmt from "./lib/format.js";
 
@@ -158,6 +160,28 @@
     // What the story reads its words from.
     const storySource = $derived(demo ? { demo: true, now } : dbFile ? { db: dbFile, wal: walFile } : null);
 
+    let words = $state.raw(null);
+    $effect(() => {
+        if (!storySource) return;
+        const w = openWords(storySource);
+        words = w;
+        return () => {
+            w.close();
+            words = null;
+        };
+    });
+
+    // --- the conversation -------------------------------------------------------
+    let conversation = $state(null);
+    function readPerson(i, id = null) {
+        conversation.open({ keys: grouping.people[i].handles.map(handleKey), name: label(i), id });
+    }
+    // From one of Ask's messages: whoever its handle belongs to.
+    function readMessage({ key, id }) {
+        const h = data.handles.findIndex((x) => x.key === key);
+        if (h >= 0) readPerson(grouping.personOf[h], id);
+    }
+
     // --- the year chart -------------------------------------------------------
     const W = 720;
     const H = 160;
@@ -288,15 +312,16 @@
         {#if ov.total === 0}
             <Card><p class="card-empty">There are no messages in this file.</p></Card>
         {:else}
-            {#if chosen && storySource}
+            {#if chosen && words}
                 <StoryCard
-                    source={storySource}
+                    {words}
                     keys={chosenKeys}
                     name={label(chosen.i)}
                     named={grouping.people[chosen.i].named}
                     people={ranked.map((p) => ({ i: p.i, label: label(p.i) }))}
                     selected={chosen.i}
                     onselect={(i) => (selected = i)}
+                    onread={() => readPerson(chosen.i)}
                     {now}
                 />
             {/if}
@@ -323,8 +348,8 @@
                 </div>
             </section>
 
-            {#if !demo}
-                <AskCard {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
+            {#if !demo && words}
+                <AskCard {words} onopen={readMessage} {dbFile} {walFile} names={namePairs} selectedKeys={chosenKeys} selectedLabel={chosen ? label(chosen.i) : ""} />
             {/if}
 
             <div class="grid">
@@ -403,6 +428,7 @@
                             />
                             <Stat label="Since" value={fmt.date(chosen.first)} note="Last {fmt.date(chosen.last)}" />
                         </StatGrid>
+                        <div class="read"><Button variant="ghost" onclick={() => readPerson(chosen.i)}>Read the conversation</Button></div>
                         {#if !named}<p class="hint">Add a contacts .vcf to see names here instead of numbers.</p>{/if}
                     {/if}
                 </Card>
@@ -415,12 +441,13 @@
             <li>Your Mac keeps your Messages history in one SQLite database, <code>chat.db</code>. This page reads it with a small SQLite reader written for it, in a background worker, and folds in <code>chat.db-wal</code> (writes Messages hasn't merged into the main file yet) so the newest messages count.</li>
             <li>Every message anyone sent counts, in group chats too. Tapbacks and group events (renames, people joining) don't.</li>
             <li>Streaks and reply times only look at one-on-one conversations. A <strong>streak</strong> is a run of calendar days on which you both sent something. A <strong>reply time</strong> runs from someone's last message to the next one from the other side, counted only if it's within a day: a longer gap is a new conversation, not a slow reply. It's shown as a median, so a few very slow replies don't skew it.</li>
-            <li>The <strong>story</strong> reads one person's messages in a second worker. A conversation starts after eight quiet hours. A laugh counts for whoever wrote the message just before it. “Your dialect” is words and phrases you've both used, at least five times as often as in your other one-on-one chats. A shared picture is drawn in this tab, and leaves out names and message text unless you add them.</li>
+            <li>The <strong>story</strong> reads one person's messages in a second worker, and so does the <strong>conversation</strong> view, which shows every one-on-one message with them. Photos and files are noted but not shown, because they aren't in this database. A conversation starts after eight quiet hours. A laugh counts for whoever wrote the message just before it. “Your dialect” is words and phrases you've both used, at least five times as often as in your other one-on-one chats. A shared picture is drawn in this tab, and leaves out names and message text unless you add them.</li>
             <li>An iMessage and an SMS thread with the same number count as one person, and a contacts file merges each person's numbers and emails.</li>
             <li><strong>Ask</strong> builds a plain table of your messages in this tab, with SQLite (compiled to WebAssembly), and sends only your question to OpenAI, which writes a query for that table. The query runs here, and you can read and change it. If it fails, the error goes back once for a fix.</li>
         </ul>
         <p class="caveat">The file stays in this tab: nothing from it is sent anywhere (Ask sends only what you type), and closing the tab forgets it. Why not an iPhone Shortcut? iOS gives Shortcuts only a capped search of Messages (about 500 results), not your history.</p>
     </Card>
+    {#if words}<Conversation bind:this={conversation} {words} />{/if}
 </main>
 
 <style>
@@ -551,6 +578,7 @@
         font-size: var(--font-sm);
     }
     select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .read { margin-top: var(--space-4); }
     .picker ~ .hint { margin-top: var(--space-4); }
 
     .how { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--font-sm); line-height: var(--leading); color: var(--text); max-width: 72ch; }

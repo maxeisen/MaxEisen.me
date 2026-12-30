@@ -9,11 +9,12 @@
     until each is ticked, and is previewed before it goes anywhere.
 
     Props
-      source    { demo: true, now } or { db, wal }: where the words come from
+      words     openWords(): where the story and quiz come from
       keys      handle keys of the person
       name      their name, or their number if there's no contact for them
       named     whether `name` is a name (a number is never put in a picture)
       people    [{ i, label }] for the picker; selected, onselect(i)
+      onread()  opens the whole conversation
       now       the page's idea of now
 -->
 <script>
@@ -26,56 +27,36 @@
     import { storyCards, quizCard } from "./lib/storyCards.js";
     import { drawCard, WIDTH, HEIGHT } from "./lib/shareImage.js";
 
-    let { source, keys, name, named = false, people, selected, onselect, now } = $props();
+    let { words, keys, name, named = false, people, selected, onselect, onread, now } = $props();
 
     // --- the story --------------------------------------------------------------
-    let worker = $state.raw(null);
     let story = $state.raw(null);
     let error = $state("");
-    let loading = $state(true);
-    let asked = 0;
     let rounds = $state.raw([]);
     let player = $state(null);
     let quiz = $state(null);
 
-    $effect(() => {
-        const w = new Worker(new URL("./lib/story.worker.js", import.meta.url), { type: "module" });
-        w.onmessage = ({ data: msg }) => {
-            if (msg.type === "error") {
-                error = msg.message;
-                loading = false;
-            } else if (msg.id !== asked) {
-                return; // about someone no longer picked
-            } else if (msg.type === "quiz") {
-                rounds = msg.rounds;
-            } else {
-                story = msg.story;
-                loading = false;
-            }
-        };
-        w.onerror = () => {
-            error = "This browser couldn't put the story together. Try a recent Chrome, Safari or Firefox.";
-            loading = false;
-        };
-        error = "";
-        story = null;
-        w.postMessage(source.demo ? { type: "demo", now: source.now } : { type: "load", db: source.db, wal: source.wal });
-        worker = w;
-        return () => w.terminate();
-    });
-
     // A string, so new arrays with the same keys don't ask again.
     const keyList = $derived(keys.join("\n"));
+    let asked = 0;
     $effect(() => {
-        if (!worker) return;
-        loading = true;
+        const mine = ++asked;
+        const of = { keys: keyList.split("\n"), now };
         story = null; // never one person's story under another's name
         rounds = [];
-        worker.postMessage({ type: "story", id: ++asked, keys: keyList.split("\n"), now });
-        askQuiz();
+        error = "";
+        words.ask("story", of).then(
+            (s) => mine === asked && (story = s),
+            (err) => mine === asked && (error = err.message),
+        );
+        askQuiz(of.keys);
     });
-    function askQuiz() {
-        worker.postMessage({ type: "quiz", id: asked, keys: keyList.split("\n") });
+    function askQuiz(of = keyList.split("\n")) {
+        const mine = asked;
+        words.ask("quiz", { keys: of }).then(
+            (r) => mine === asked && (rounds = r),
+            () => {}, // the story says what went wrong
+        );
     }
 
     const cards = $derived(story ? storyCards(story, { name, now }) : []);
@@ -178,13 +159,14 @@
         <p class="error" role="alert">{error}</p>
     {:else if !story}
         <p class="status" role="status">
-            {#if loading}<Spinner size={16} stroke={2} /> Reading your story…{:else}No messages to tell a story from.{/if}
+            <Spinner size={16} stroke={2} /> Reading your story…
         </p>
     {:else}
         <div class="lead">
             <p>{cards.length} cards on you and {name}, from the first message on.</p>
             <div class="actions">
                 <Button onclick={() => player.open()}>▶ Play the story</Button>
+                <Button variant="ghost" onclick={onread}>Read the conversation</Button>
                 {#if rounds.length}<Button variant="ghost" onclick={() => quiz.open()}>Who said it?</Button>{/if}
             </div>
         </div>
@@ -220,7 +202,7 @@
         bind:this={quiz}
         {rounds}
         {name}
-        onagain={askQuiz}
+        onagain={() => askQuiz()}
         onshare={(score, total) => {
             quizResult = { score, rounds: total };
             openShare("quiz");

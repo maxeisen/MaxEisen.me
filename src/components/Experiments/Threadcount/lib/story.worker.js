@@ -1,15 +1,19 @@
-// Holds the words of your one-on-one messages and tells the story of one
-// person at a time. Reading them is slower than reader.worker.js's counts,
-// so it happens here, after the numbers are up. Nothing is sent anywhere.
+// Holds the words of your one-on-one messages and answers questions about
+// them (words.js is the page's side). Reading them is slower than
+// reader.worker.js's counts, so it happens here, after the numbers are up.
+// Nothing is sent anywhere.
 //
-// in:  { type: "load", db: File, wal: File | null } | { type: "demo", now }
-//      { type: "story", id, keys: string[], now }
-//      { type: "quiz", id, keys: string[] }
-// out: { type: "story", id, story } | { type: "quiz", id, rounds } | { type: "error", message }
+// in:  { type: "load", db: File, wal: File | null } | { type: "demo", now }   first, once
+//      { type: "story", id, keys, now }     → buildStory()
+//      { type: "quiz", id, keys }           → buildQuiz()
+//      { type: "conversation", id, keys }   → conversation()
+//      { type: "locate", id, messages: { id, text }[] } → locate()
+// out: { id, result } | { id, error }
 
 import { openChat, storyRows } from "./chatdb.js";
 import { buildStory } from "./story.js";
 import { buildQuiz } from "./quiz.js";
+import { conversation, locate } from "./conversation.js";
 import { makeDemo } from "./demo.js";
 
 let rows = null; // Promise of storyRows()
@@ -20,17 +24,23 @@ async function load({ db, wal }) {
 	return storyRows(openChat(bytes, { wal: walBytes }));
 }
 
+const ANSWERS = {
+	story: (all, { keys, now }) => buildStory(all, keys, { now }),
+	quiz: (all, { keys }) => buildQuiz(all, keys),
+	conversation: (all, { keys }) => conversation(all, keys),
+	locate: (all, { messages }) => locate(all, messages),
+};
+
 self.onmessage = async ({ data: msg }) => {
-	try {
-		if (msg.type === "demo") rows = Promise.resolve(makeDemo(msg.now).rows);
-		else if (msg.type === "load") await (rows = load(msg));
-		else if (msg.type === "story") {
-			const story = buildStory(await rows, msg.keys, { now: msg.now });
-			self.postMessage({ type: "story", id: msg.id, story });
-		} else if (msg.type === "quiz") {
-			self.postMessage({ type: "quiz", id: msg.id, rounds: buildQuiz(await rows, msg.keys) });
+	if (msg.type === "demo") rows = Promise.resolve(makeDemo(msg.now).rows);
+	else if (msg.type === "load") {
+		rows = load(msg);
+		rows.catch(() => {}); // reported to whoever asks
+	} else {
+		try {
+			self.postMessage({ id: msg.id, result: ANSWERS[msg.type](await rows, msg) });
+		} catch (err) {
+			self.postMessage({ id: msg.id, error: `Couldn't read the words in your messages (${err?.message || err}).` });
 		}
-	} catch (err) {
-		self.postMessage({ type: "error", message: `Couldn't read the words in your messages (${err?.message || err}).` });
 	}
 };

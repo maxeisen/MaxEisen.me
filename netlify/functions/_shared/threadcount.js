@@ -50,7 +50,10 @@ Rules:
 - "Messages with" someone means their one-on-one chat (is_group = 0), both directions, unless the question mentions groups.
 - "How many times have I said X": SUM(count_word(text, 'X')). "How many messages mention X": COUNT(*) with text LIKE '%X%'.
 - Dates: sent_at is local time, so use date(sent_at), strftime('%Y', sent_at), strftime('%H', sent_at) and so on. "Today" is given with the question.
-- Name columns plainly with AS ("messages", "first_sent", "person"). When returning messages, include sent_at, who sent them (is_from_me) and text. For a person, return COALESCE(contact_name, handle).
+- Name columns plainly with AS ("messages", "first_sent", "person"). The page lays results out by their column names, so keep to these:
+  - Messages: id, sent_at, is_from_me, COALESCE(contact_name, handle) AS person, group_name, text, in that order, then anything else the question needs. Always the whole text, never shortened.
+  - A ranking or a count per something: exactly two columns, the label then the number. For a person, the label is COALESCE(contact_name, handle) AS person.
+  - A single answer: one row, one column.
 - Lists: ORDER BY something meaningful and LIMIT 50 unless the question asks for more.
 - If the question can't be answered from this database, return an empty sql and say why in the explanation.
 

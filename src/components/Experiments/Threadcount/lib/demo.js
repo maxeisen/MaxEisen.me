@@ -120,7 +120,7 @@ export function makeDemo(now) {
 			reactions: 0,
 			inGroups: all.filter((m) => m.who < 0).length,
 		},
-		rows: all.filter((m) => m.who >= 0).map(({ ms, mine, key, text }) => ({ ms, mine, key, text })),
+		rows: all.filter((m) => m.who >= 0).map(({ ms, mine, key, text }, i) => ({ id: i + 1, ms, mine, key, text, media: false })),
 		cards: PEOPLE.map((p) => ({ name: p.name, keys: [handleKey(p.id)] })),
 	};
 }

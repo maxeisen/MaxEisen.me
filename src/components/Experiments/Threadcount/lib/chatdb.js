@@ -183,16 +183,16 @@ export function chatMemberRows({ handleId, chatMembers }) {
 }
 
 /**
- * One-on-one messages with their words, oldest first, for the story
- * (story.js): the same messages readMessages() gives a handle to.
+ * One-on-one messages with their words, oldest first, for the story and the
+ * conversation: the same messages readMessages() gives a handle to.
  *
  * @param {ReturnType<typeof openChat>} chat
- * @returns {{ ms: number, mine: boolean, key: string, text: string | null }[]}
+ * @returns {{ id: number, ms: number, mine: boolean, key: string, text: string | null, media: boolean }[]}
  */
 export function storyRows({ db, handles, handleIndex, chatMembers, chatOf }) {
 	const out = [];
-	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody"];
-	for (const [rowid, date, mine, hid, assoc, itemType, text, body] of db.rows("message", cols)) {
+	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody", "cache_has_attachments"];
+	for (const [rowid, date, mine, hid, assoc, itemType, text, body, attachments] of db.rows("message", cols)) {
 		if (assoc || itemType) continue;
 		const ms = appleDateToMs(date);
 		if (ms === null) continue;
@@ -201,7 +201,7 @@ export function storyRows({ db, handles, handleIndex, chatMembers, chatOf }) {
 		if (members) h = members.size === 1 ? handleIndex.get(members.values().next().value) : undefined;
 		else if (hid) h = handleIndex.get(hid);
 		if (h === undefined) continue;
-		out.push({ ms, mine: !!mine, key: handles[h].key, text: messageText(text, body) });
+		out.push({ id: rowid, ms, mine: !!mine, key: handles[h].key, text: messageText(text, body), media: !!attachments });
 	}
 	return out.sort((a, b) => a.ms - b.ms);
 }
