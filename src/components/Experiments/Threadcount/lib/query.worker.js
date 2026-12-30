@@ -11,6 +11,7 @@
 
 import { openChat, queryRows, chatMemberRows, tapbackRows, NotMessagesError } from "./chatdb.js";
 import { bytesOf, isUnreadable, CHANGED } from "./files.js";
+import { askRows, unpack } from "./pack.js";
 import { loadSqlite, createQueryDb } from "./queryDb.js";
 
 let qdb = null;
@@ -22,10 +23,15 @@ self.onmessage = async ({ data: msg }) => {
 			stage("Loading SQLite");
 			const sqlite3 = await loadSqlite();
 			stage("Reading your messages");
-			const chat = openChat(await bytesOf(msg.db), { wal: await bytesOf(msg.wal) });
+			let tables;
+			if (msg.db.packed) tables = askRows(await unpack(msg.db.packed));
+			else {
+				const chat = openChat(await bytesOf(msg.db), { wal: await bytesOf(msg.wal) });
+				tables = { rows: queryRows(chat), members: chatMemberRows(chat), tapbacks: tapbackRows(chat) };
+			}
 			stage("Building the tables to ask");
 			qdb?.close();
-			qdb = createQueryDb(sqlite3, { rows: queryRows(chat), members: chatMemberRows(chat), tapbacks: tapbackRows(chat) });
+			qdb = createQueryDb(sqlite3, tables);
 			if (msg.names?.length || msg.groups?.length) qdb.setNames(msg.names ?? [], msg.groups);
 			self.postMessage({ type: "ready", count: qdb.count });
 		} catch (err) {

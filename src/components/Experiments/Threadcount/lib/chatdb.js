@@ -245,7 +245,7 @@ export function readGroups({ db, handles, handleIndex, chatMembers }) {
 }
 
 /**
- * @typedef {{ id: number, ms: number, mine: boolean, key: string | null, text: string | null, media: boolean,
+ * @typedef {{ id: number, ms: number, mine: boolean, key: string | null, text: string | null, media: boolean, service: string | null,
  *   taps?: { mine: boolean, key: string | null, kind: number, emoji: string | null }[] }} WordRow
  *   key: one-on-one, the other person; in a group, who sent it (null for you, or if it isn't known)
  */
@@ -265,8 +265,8 @@ export function wordRows(chat) {
 	const groupOf = new Map(groups.flatMap((g) => g.chats.map((c) => [c, g])));
 
 	const direct = [];
-	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody", "cache_has_attachments"];
-	for (const [rowid, date, mine, hid, assoc, itemType, text, body, attachments] of db.rows("message", cols)) {
+	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody", "cache_has_attachments", "service"];
+	for (const [rowid, date, mine, hid, assoc, itemType, text, body, attachments, service] of db.rows("message", cols)) {
 		if (assoc || itemType) continue;
 		const ms = appleDateToMs(date);
 		if (ms === null) continue;
@@ -275,7 +275,7 @@ export function wordRows(chat) {
 		const group = groupOf.get(chatId);
 		const key = group ? (mine ? null : keyOf(hid)) : keyOf(members ? members.values().next().value : hid);
 		if (!group && key === null) continue;
-		const row = { id: rowid, ms, mine: !!mine, key, text: messageText(text, body), media: !!attachments };
+		const row = { id: rowid, ms, mine: !!mine, key, text: messageText(text, body), media: !!attachments, service: service ?? null };
 		const on = taps.get(rowid);
 		if (on) row.taps = on.map((t) => ({ mine: t.mine, key: t.mine ? null : keyOf(t.hid), kind: t.kind, emoji: t.emoji }));
 		(group ? group.rows : direct).push(row);

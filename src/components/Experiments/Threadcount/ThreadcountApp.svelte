@@ -1,7 +1,8 @@
 <!--
-    threadcount. Nothing is uploaded: a worker reads the file into memory
+    threadcount. The file is never uploaded: a worker reads it into memory
     (lib/reader.worker.js), and everything shown is worked out here from the
-    arrays it hands back (lib/stats.js).
+    arrays it hands back (lib/stats.js). "Open on my phone" sends what was
+    read, encrypted so only the phone can open it (lib/handoff.js).
 
     Before a file: GetStarted. After: four tabs. A tab's contents are made on
     the first visit and then kept, so a story or an answer is still there
@@ -28,6 +29,9 @@
     import Tabs from "../../../lib/ui/Tabs.svelte";
     import GetStarted from "./GetStarted.svelte";
     import NamesHelp from "./NamesHelp.svelte";
+    import ToPhone from "./ToPhone.svelte";
+    import * as handoff from "./lib/handoff.js";
+    import { deviceOf } from "./lib/device.js";
     import AskCard from "./AskCard.svelte";
     import StoryCard from "./StoryCard.svelte";
     import { storyCards } from "./lib/storyCards.js";
@@ -73,6 +77,7 @@
                     data = msg.result;
                     dbFile = msg.db ?? new File([db], name); // a new one each time, so Ask rebuilds
                     walFile = msg.wal;
+                    if (msg.cards) cards = msg.cards;
                     dbName = name;
                 }
                 else error = msg.message;
@@ -126,6 +131,45 @@
         if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return;
         e.preventDefault();
         dragging = true;
+    }
+
+    // --- on a phone, from a computer ------------------------------------------
+    const onPhone = deviceOf(navigator) === "phone";
+    const received = $derived(!!dbFile?.packed);
+
+    function sendToPhone() {
+        const makePack = () => words.ask("pack", { data, cards: $state.snapshot(cards) });
+        modal.open(ToPhone, { makePack }, { label: "Open on my phone", styleWindow: { width: "min(26rem, 100%)" } });
+    }
+
+    async function fromComputer() {
+        const secret = handoff.scannedKey();
+        if (!secret && !onPhone) return;
+        if (secret) {
+            busy = true;
+            stage = "Getting your messages";
+            try {
+                const bytes = await handoff.receive(secret, { onProgress: (s) => (stage = `Getting your messages (${Math.round(s * 100)}%)`) });
+                const saved = await handoff.keep(bytes);
+                handoff.forget(secret);
+                handoff.clearScanned();
+                if (!saved) notice = "Your browser won't keep these here, so you'll need a new code next time.";
+                return read({ packed: bytes }, null, "phone");
+            } catch (err) {
+                handoff.clearScanned();
+                busy = false;
+                error = err instanceof handoff.HandoffError ? err.message : "Couldn't open your messages here. Make a new code on your computer.";
+                return;
+            }
+        }
+        const bytes = await handoff.load();
+        if (bytes && !data && !busy) read({ packed: bytes }, null, "phone");
+    }
+
+    async function removeFromPhone() {
+        if (!window.confirm("Remove your messages from this phone? You'll need a new code from your computer to get them back.")) return;
+        if (await handoff.drop()) startOver();
+        else error = "Couldn't remove them. Clear this site's data in your browser's settings.";
     }
 
     function startDemo() {
@@ -309,6 +353,7 @@
 
     // /experiments/threadcount?demo opens on the sample, for sending to people.
     if (new URLSearchParams(window.location.search).has("demo")) startDemo();
+    else fromComputer();
 </script>
 
 <svelte:window ondragover={onDragOver} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondrop={onDrop} />
@@ -320,7 +365,7 @@
         title="threadcount"
         subtitle={data
             ? `${fmt.int(ov.total)} ${demo ? "made-up " : ""}messages, ${fmt.date(ov.first)} to ${fmt.date(ov.last)}`
-            : "The story of you and the people you text, from your own iMessage history. It's read in your browser and never uploaded."}
+            : "The story of you and the people you text, from your own iMessage history. It's read in your browser, never on a server."}
         aside={data ? fileActions : null}
     />
 
@@ -352,8 +397,13 @@
             {#if demo}
                 <Button onclick={startOver}>Use my own messages</Button>
             {:else}
-                <Button variant={named ? "ghost" : "primary"} onclick={chooseNames}>{named ? "Replace names" : "Add names"}</Button>
-                <Button variant="ghost" onclick={startOver}>Start over</Button>
+                {#if received}
+                    <Button variant="ghost" onclick={removeFromPhone}>Remove from this phone</Button>
+                {:else}
+                    <Button variant={named ? "ghost" : "primary"} onclick={chooseNames}>{named ? "Replace names" : "Add names"}</Button>
+                    {#if words && !onPhone}<Button variant={named ? "primary" : "ghost"} onclick={sendToPhone}>Open on my phone</Button>{/if}
+                    <Button variant="ghost" onclick={startOver}>Start over</Button>
+                {/if}
             {/if}
         </div>
     {/snippet}

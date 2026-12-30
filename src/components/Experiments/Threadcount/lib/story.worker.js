@@ -11,6 +11,8 @@
 //      { type: "groupQuiz", id, group, who }   → buildGroupQuiz()
 //      { type: "conversation", id, keys } or { …, group } → conversation()
 //      { type: "locate", id, messages: { id, text }[] } → locate()
+//      { type: "pack", id, data, cards }    → pack(), to send to a phone
+//      db can be { packed }, on a phone (pack.js)
 //      group: a group's id; who: [handle key, person] pairs
 // out: { id, result } | { id, error }
 
@@ -21,10 +23,12 @@ import { buildAwards, groupList } from "./group.js";
 import { buildQuiz, buildGroupQuiz } from "./quiz.js";
 import { conversation, locate } from "./conversation.js";
 import { makeDemo } from "./demo.js";
+import { pack, unpack } from "./pack.js";
 
 let rows = null; // Promise of wordRows()
 
 async function load({ db, wal }) {
+	if (db.packed) return unpack(db.packed);
 	return wordRows(openChat(await bytesOf(db), { wal: await bytesOf(wal) }));
 }
 
@@ -47,6 +51,7 @@ const ANSWERS = {
 			.slice(0, 12)
 			.map(({ ms, mine, key, text }) => ({ ms, mine, key, text })),
 	locate: (all, { messages }) => locate(all, messages),
+	pack: ({ direct, groups }, { data, cards }) => pack({ data, direct, groups, cards }),
 };
 
 self.onmessage = async ({ data: msg }) => {
@@ -56,7 +61,7 @@ self.onmessage = async ({ data: msg }) => {
 		rows.catch(() => {}); // reported to whoever asks
 	} else {
 		try {
-			self.postMessage({ id: msg.id, result: ANSWERS[msg.type](await rows, msg) });
+			self.postMessage({ id: msg.id, result: await ANSWERS[msg.type](await rows, msg) });
 		} catch (err) {
 			self.postMessage({ id: msg.id, error: isUnreadable(err) ? CHANGED : `Couldn't read the words in your messages (${err?.message || err}).` });
 		}

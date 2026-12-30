@@ -3,6 +3,7 @@
 // memory, and posts back only the arrays readMessages() makes.
 //
 // in:  { db: File | Uint8Array, wal: File | Uint8Array | null }
+//      or { db: { packed: Uint8Array } } from another device (pack.js); "done" then has its cards
 //
 // "done" brings back the bytes as they were read, for the page to keep.
 // Messages may be writing to the originals, and a browser won't read a file
@@ -13,12 +14,17 @@
 // out: { type: "stage", stage } … then { type: "done", result, db, wal } or { type: "error", message }
 
 import { readMessages, NotMessagesError } from "./chatdb.js";
+import { unpack } from "./pack.js";
 import { bytesOf, isUnreadable, MOST_KEPT } from "./files.js";
 
 self.onmessage = async ({ data: { db, wal } }) => {
 	const stage = (s) => self.postMessage({ type: "stage", stage: s });
 	try {
 		stage("Opening the file");
+		if (db.packed) {
+			const { data, cards } = await unpack(db.packed);
+			return self.postMessage({ type: "done", result: data, cards, db, wal: null }, [data.date.buffer, data.fromMe.buffer, data.handle.buffer]);
+		}
 		const bytes = await bytesOf(db);
 		const walBytes = await bytesOf(wal);
 		const result = readMessages(bytes, { wal: walBytes, onStage: stage });
