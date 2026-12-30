@@ -4,8 +4,7 @@
 // worker can each make their own copy.
 
 import { handleKey } from "./handles.js";
-
-const DAY = 86_400_000;
+import { HAHA, LOVE } from "./tapbacks.js";
 
 /** Small seeded generator (mulberry32). */
 function random(seed) {
@@ -58,9 +57,21 @@ const PEOPLE = [
 	},
 ];
 
+// Sam only ever writes in the group.
+const SAM = { name: "Sam Lindqvist", id: "+16045550171" };
+// talks, late: how much of the chat is theirs, by day and after midnight.
+// taps: how readily they react. liked, funny: what comes back.
+const CREW = [
+	{ id: null, talks: 24, late: 10, taps: 0.12, liked: 1, funny: 0.3, lines: ["I can drive but I am choosing the music", "who has the big cooler", "voting closed, it's tacos"] },
+	{ id: PEOPLE[0].id, talks: 34, late: 20, taps: 0.16, liked: 1, funny: 0.25, lines: ["ok here is the plan, please read the plan", "nobody read the plan", "saturday, eleven, bring layers", "the goose lamp is coming too"] },
+	{ id: PEOPLE[2].id, talks: 22, late: 45, taps: 0.1, liked: 1.9, funny: 0.8, lines: ["I fell in the lake, I'm fine, the phone is fine", "my car is making the noise again", "I told the waiter you too when he said enjoy", "awake. thinking about geese"] },
+	{ id: PEOPLE[3].id, talks: 18, late: 6, taps: 0.34, liked: 0.9, funny: 0.3, lines: ["obsessed with this", "yes yes yes", "I will bring the good cheese", "I made a spreadsheet, don't be mad"] },
+	{ id: SAM.id, talks: 2, late: 1, taps: 0.04, liked: 1.4, funny: 0.4, lines: ["in", "same", "sorry, just saw this"] },
+];
+
 /**
  * @param {number} now  Unix ms: nothing is dated after it
- * @returns {{ data: ReturnType<typeof import("./chatdb.js").readMessages>, rows: object[], cards: { name: string, keys: string[] }[] }}
+ * @returns {{ data: ReturnType<typeof import("./chatdb.js").readMessages>, rows: object[], groups: object[], cards: { name: string, keys: string[] }[] }}
  */
 export function makeDemo(now) {
 	const all = [];
@@ -104,11 +115,31 @@ export function makeDemo(now) {
 
 	// A group chat: counted in the totals, no one person's.
 	const rand = random(77);
-	for (let d = 0; d < 900; d++) {
-		if (rand() > 0.3) continue;
-		const start = now - d * DAY - Math.floor(rand() * DAY);
-		for (let i = 0; i < 6; i++) all.push({ ms: start - i * 90_000, mine: rand() < 0.25, who: -1, key: null, text: null });
+	const pick = (list) => list[Math.floor(rand() * list.length)];
+	const someone = (weight) => {
+		let r = rand() * CREW.reduce((sum, c) => sum + c[weight], 0);
+		return CREW.find((c) => (r -= c[weight]) < 0) ?? CREW[0];
+	};
+	const keyOf = (c) => (c.id ? handleKey(c.id) : null);
+	const groupDays = 1400;
+	for (let d = groupDays; d >= 0; d--) {
+		if (d < groupDays && rand() > 0.3) continue;
+		const late = rand() < 0.1;
+		let ms = +new Date(today.getFullYear(), today.getMonth(), today.getDate() - d, late ? Math.floor(rand() * 3) : 11 + Math.floor(rand() * 11), Math.floor(rand() * 50));
+		const count = 4 + Math.floor(rand() * 14);
+		for (let i = 0; i < count; i++) {
+			const from = d === groupDays && i === 0 ? CREW[1] : someone(late ? "late" : "talks");
+			const text = d === groupDays && i === 0 ? "made us a group so we stop losing the plan" : pick(rand() < 0.35 ? from.lines : EVERYDAY);
+			const taps = [];
+			for (const c of CREW) {
+				if (c === from || rand() > c.taps * from.liked) continue;
+				taps.push({ mine: !c.id, key: keyOf(c), kind: rand() < from.funny ? HAHA : rand() < 0.6 ? LOVE : pick([1, 1, 4, 5]), emoji: null });
+			}
+			if (ms <= now) all.push({ ms, mine: !from.id, who: -1, key: keyOf(from), text, taps });
+			ms += Math.round((0.2 + rand() * 6) * 60_000);
+		}
 	}
+	const tapping = random(5); // its own dice, so tapbacks don't change the messages
 	all.sort((a, b) => a.ms - b.ms);
 
 	return {
@@ -116,11 +147,25 @@ export function makeDemo(now) {
 			date: Float64Array.from(all, (m) => m.ms),
 			fromMe: Uint8Array.from(all, (m) => (m.mine ? 1 : 0)),
 			handle: Int32Array.from(all, (m) => m.who),
-			handles: PEOPLE.map((p) => ({ key: handleKey(p.id), ids: [p.id] })),
+			handles: [...PEOPLE, SAM].map((p) => ({ key: handleKey(p.id), ids: [p.id] })),
 			reactions: 0,
 			inGroups: all.filter((m) => m.who < 0).length,
 		},
-		rows: all.filter((m) => m.who >= 0).map(({ ms, mine, key, text }, i) => ({ id: i + 1, ms, mine, key, text, media: false })),
-		cards: PEOPLE.map((p) => ({ name: p.name, keys: [handleKey(p.id)] })),
+		rows: all.flatMap(({ ms, mine, key, text, who }, i) => {
+			if (who < 0) return [];
+			const row = { id: i + 1, ms, mine, key, text, media: false };
+			const r = tapping();
+			if (r < 0.09) row.taps = [{ mine: !mine, key: mine ? key : null, kind: r < 0.03 ? HAHA : r < 0.07 ? LOVE : 1, emoji: null }];
+			return [row];
+		}),
+		groups: [
+			{
+				id: 1,
+				name: "Saturday Crew",
+				members: CREW.filter((c) => c.id).map((c) => handleKey(c.id)),
+				rows: all.flatMap(({ ms, mine, key, text, who, taps }, i) => (who < 0 ? [{ id: i + 1, ms, mine, key, text, media: false, ...(taps?.length ? { taps } : {}) }] : [])),
+			},
+		],
+		cards: [...PEOPLE, SAM].map((p) => ({ name: p.name, keys: [handleKey(p.id)] })),
 	};
 }

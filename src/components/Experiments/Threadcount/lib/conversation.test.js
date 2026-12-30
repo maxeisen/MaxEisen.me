@@ -9,7 +9,7 @@ const rows = [
 	{ id: 4, ms: at(2024, 2, 1, 0, 2), mine: false, key: "b", text: "someone else", media: false },
 	{ id: 5, ms: at(2024, 4, 1), mine: false, key: "a", text: "DON'T GO", media: false },
 ];
-const talk = conversation(rows, ["a", "a2"]);
+const talk = conversation(rows.filter((r) => r.key !== "b"));
 
 describe("conversation", () => {
 	it("is one person's messages, across their handles", () => {
@@ -23,6 +23,13 @@ describe("conversation", () => {
 		expect(s.map((m) => m.newDay)).toEqual([true, false, true, true]);
 		expect(s.map((m) => m.endsCluster)).toEqual([false, true, true, true]);
 		expect(stretch(talk, 1, 2)[0].newDay).toBe(false); // the same wherever the window starts
+	});
+
+	it("starts a cluster with each sender in a group", () => {
+		const g = conversation([1, 2, 3].map((id) => ({ id, ms: at(2024, 1, 1, 9, id), mine: false, key: id < 3 ? "a" : "b", text: "x", media: false, ...(id === 2 ? { taps: [{ mine: true }] } : {}) })), { group: true });
+		const s = stretch(g, 0, 3);
+		expect(s.map((m) => [m.from, m.startsCluster, m.endsCluster])).toEqual([["a", true, false], ["a", false, true], ["b", true, true]]);
+		expect(s.map((m) => m.taps?.length ?? 0)).toEqual([0, 1, 0]);
 	});
 
 	it("lists only months with messages", () => {
@@ -45,6 +52,6 @@ describe("search", () => {
 
 describe("locate", () => {
 	it("finds a message only if its words match", () => {
-		expect(locate(rows, [{ id: 3, text: "it's tomorrow" }, { id: 5, text: "not this" }, { id: 99, text: "x" }])).toEqual([[3, "a2"]]);
+		expect(locate({ direct: rows, groups: [{ id: 9, rows: [{ id: 6, text: null }] }] }, [{ id: 3, text: "it's tomorrow" }, { id: 5, text: "not this" }, { id: 6, text: null }, { id: 99, text: "x" }])).toEqual([[3, { key: "a2" }], [6, { group: 9 }]]);
 	});
 });

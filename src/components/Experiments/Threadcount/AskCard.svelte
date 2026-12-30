@@ -29,6 +29,7 @@
         "Who did I text most this year?",
         "What hour of the day do I text the most?",
         "The longest messages I've ever sent",
+        "Who gets the most Haha tapbacks in my group chats?",
         "A random sweet message someone sent me",
     ]);
 

@@ -27,6 +27,9 @@
     import { handleKey } from "./lib/handles.js";
     import AskCard from "./AskCard.svelte";
     import StoryCard from "./StoryCard.svelte";
+    import { storyCards } from "./lib/storyCards.js";
+    import { groupCards } from "./lib/groupCards.js";
+    import { ME } from "./lib/group.js";
     import Conversation from "./Conversation.svelte";
     import { openWords } from "./lib/words.js";
     import { makeDemo } from "./lib/demo.js";
@@ -171,13 +174,57 @@
         };
     });
 
+    // --- groups -------------------------------------------------------------------
+    let groups = $state.raw([]);
+    let selectedGroup = $state(null);
+    $effect(() => {
+        if (!words) return;
+        words.ask("groups").then(
+            (list) => (groups = list),
+            () => {}, // the story says what went wrong
+        );
+        return () => {
+            groups = [];
+            selectedGroup = null;
+        };
+    });
+    const group = $derived(groups.find((g) => g.id === selectedGroup) ?? groups[0] ?? null);
+
+    /** Handle key → person, for the worker and for names. */
+    const who = $derived(data && grouping ? data.handles.map((h, i) => [h.key, grouping.personOf[i]]) : []);
+    const personAt = $derived(new Map(who));
+    const nameOf = (p) => (p === ME ? "You" : grouping.people[p] ? label(p) : "Someone");
+    /** For a picture without names, or of someone we only have a number for. */
+    const safeNameOf = (p) => (p === ME ? "You" : "Someone");
+    const pictureNameOf = (p) => (grouping.people[p]?.named ? nameOf(p) : safeNameOf(p));
+
+    /** Its name, or who's in it: "Maya, Jordan + 2". */
+    function groupLabel(g, name = nameOf) {
+        if (g.name) return g.name;
+        const names = [...new Set(g.members.map((k) => personAt.get(k)))].map(name);
+        const short = names.slice(0, 2).map((n) => (/^\p{L}+ /u.test(n) ? n.split(" ")[0] : n));
+        return short.join(", ") + (names.length > 2 ? ` + ${names.length - 2}` : "");
+    }
+
+    /** On the page everyone's named; in a picture, only when asked, and never by number. */
+    function groupStory(awards, withNames, picture = false) {
+        if (!withNames) return groupCards(awards, { nameOf: safeNameOf, now });
+        const name = picture ? pictureNameOf : nameOf;
+        const allNamed = group.name || group.members.every((k) => grouping.people[personAt.get(k)]?.named);
+        return groupCards(awards, { nameOf: name, group: picture && !allNamed ? null : groupLabel(group), now });
+    }
+
     // --- the conversation -------------------------------------------------------
     let conversation = $state(null);
     function readPerson(i, id = null) {
         conversation.open({ keys: grouping.people[i].handles.map(handleKey), name: label(i), id });
     }
-    // From one of Ask's messages: whoever its handle belongs to.
-    function readMessage({ key, id }) {
+    function readGroup(g, id = null) {
+        conversation.open({ group: g.id, name: groupLabel(g), people: g.members.length + 1, labelOf: (key) => nameOf(personAt.get(key)), id });
+    }
+    // From one of Ask's messages: whoever its handle belongs to, or its group.
+    function readMessage({ key, group, id }) {
+        if (group !== undefined) return readGroup(groups.find((g) => g.id === group), id);
         const h = data.handles.findIndex((x) => x.key === key);
         if (h >= 0) readPerson(grouping.personOf[h], id);
     }
@@ -312,18 +359,47 @@
         {#if ov.total === 0}
             <Card><p class="card-empty">There are no messages in this file.</p></Card>
         {:else}
-            {#if chosen && words}
-                <StoryCard
-                    {words}
-                    keys={chosenKeys}
-                    name={label(chosen.i)}
-                    named={grouping.people[chosen.i].named}
-                    people={ranked.map((p) => ({ i: p.i, label: label(p.i) }))}
-                    selected={chosen.i}
-                    onselect={(i) => (selected = i)}
-                    onread={() => readPerson(chosen.i)}
-                    {now}
-                />
+            {#if words}
+                {#key words}
+                    {#if chosen}
+                        <StoryCard
+                            title="Your story"
+                            intro="You and {label(chosen.i)}, from the first message on."
+                            play="Play the story"
+                            pick="You and"
+                            choices={ranked.map((p) => ({ value: p.i, label: label(p.i) }))}
+                            selected={chosen.i}
+                            onselect={(i) => (selected = i)}
+                            subject={chosenKeys.join("\n")}
+                            load={() => words.ask("story", { keys: chosenKeys, now })}
+                            loadQuiz={() => words.ask("quiz", { keys: chosenKeys })}
+                            toCards={(story, withNames) => storyCards(story, { name: withNames ? label(chosen.i) : null, now })}
+                            namesLabel={grouping.people[chosen.i].named ? "Show their name" : null}
+                            nameOf={(p) => (p === ME ? "You" : label(chosen.i))}
+                            quizIntro="real messages between you and {label(chosen.i)}"
+                            onread={() => readPerson(chosen.i)}
+                        />
+                    {/if}
+                    {#if group}
+                        <StoryCard
+                            title="Group chats"
+                            intro="The awards for {groupLabel(group)}: {fmt.int(group.count)} messages, {group.members.length + 1} people."
+                            play="Play the awards"
+                            pick="Group"
+                            choices={groups.map((g) => ({ value: g.id, label: groupLabel(g) }))}
+                            selected={group.id}
+                            onselect={(id) => (selectedGroup = id)}
+                            subject="{group.id}:{who.join()}"
+                            load={() => words.ask("awards", { group: group.id, who, now })}
+                            loadQuiz={() => words.ask("groupQuiz", { group: group.id, who })}
+                            toCards={groupStory}
+                            namesLabel="Show names"
+                            {nameOf}
+                            quizIntro="real messages from {groupLabel(group)}"
+                            onread={() => readGroup(group)}
+                        />
+                    {/if}
+                {/key}
             {/if}
 
             <section class="surface headline" aria-label="Totals">
@@ -441,7 +517,8 @@
             <li>Your Mac keeps your Messages history in one SQLite database, <code>chat.db</code>. This page reads it with a small SQLite reader written for it, in a background worker, and folds in <code>chat.db-wal</code> (writes Messages hasn't merged into the main file yet) so the newest messages count.</li>
             <li>Every message anyone sent counts, in group chats too. Tapbacks and group events (renames, people joining) don't.</li>
             <li>Streaks and reply times only look at one-on-one conversations. A <strong>streak</strong> is a run of calendar days on which you both sent something. A <strong>reply time</strong> runs from someone's last message to the next one from the other side, counted only if it's within a day: a longer gap is a new conversation, not a slow reply. It's shown as a median, so a few very slow replies don't skew it.</li>
-            <li>The <strong>story</strong> reads one person's messages in a second worker, and so does the <strong>conversation</strong> view, which shows every one-on-one message with them. Photos and files are noted but not shown, because they aren't in this database. A conversation starts after eight quiet hours. A laugh counts for whoever wrote the message just before it. “Your dialect” is words and phrases you've both used, at least five times as often as in your other one-on-one chats. A shared picture is drawn in this tab, and leaves out names and message text unless you add them.</li>
+            <li>The <strong>story</strong> reads one person's messages in a second worker, and so does the <strong>conversation</strong> view, which shows every one-on-one message with them, or every message in a group. Photos and files are noted but not shown, because they aren't in this database. A conversation starts after eight quiet hours. A laugh counts for whoever wrote the message just before it. “Your dialect” is words and phrases you've both used, at least five times as often as in your other one-on-one chats. A Haha tapback counts as a laugh.</li>
+            <li><strong>Group awards</strong> count everyone, you included. Reacting to your own message doesn't count. The Conversation Killer and the 2am Texter go by share of each person's own messages (30 or more), so they don't just go to whoever talks most. A group that Messages keeps as several chats is joined up when they share an ID, or the same people and name. A shared picture is drawn in this tab, and leaves out names and message text unless you add them.</li>
             <li>An iMessage and an SMS thread with the same number count as one person, and a contacts file merges each person's numbers and emails.</li>
             <li><strong>Ask</strong> builds a plain table of your messages in this tab, with SQLite (compiled to WebAssembly), and sends only your question to OpenAI, which writes a query for that table. The query runs here, and you can read and change it. If it fails, the error goes back once for a fix.</li>
         </ul>

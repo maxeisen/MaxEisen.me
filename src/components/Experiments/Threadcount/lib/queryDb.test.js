@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { checkSql, countWord, samePerson, createQueryDb, loadSqlite } from "./queryDb.js";
-import { openChat, queryRows, chatMemberRows, localTimestamp } from "./chatdb.js";
+import { openChat, queryRows, chatMemberRows, tapbackRows, localTimestamp } from "./chatdb.js";
 import { makeDb, sqlite, CHAT_SCHEMA, toAppleNs, attributedBody } from "./testDb.js";
 
 describe("checkSql", () => {
@@ -63,6 +63,7 @@ describe.skipIf(!sqlite)("queryRows", () => {
 			[5, "2024-01-10 15:04:09", 1, "ok", 0, null, null, 2, 1, "Climbing", "iMessage"],
 		]);
 		expect(chatMemberRows(chat)).toEqual([[1, "+16043134788"], [2, "+16043134788"], [2, "sam@example.com"]]);
+		expect([...tapbackRows(chat)]).toEqual([]); // the one here is on nothing
 		expect(localTimestamp(t0)).toBe("2024-01-10 15:04:05");
 	});
 });
@@ -87,6 +88,12 @@ describe.skipIf(!sqlite3)("createQueryDb", () => {
 		const said = db.run("SELECT SUM(count_word(text, 'love')) AS times FROM messages WHERE is_from_me = 1 AND selected_person(handle)", { selected: ["6043134788"] });
 		expect(said.rows).toEqual([[2]]);
 		expect(db.run("SELECT COUNT(*) FROM messages WHERE selected_person(handle)").rows).toEqual([[0]]);
+	});
+
+	it("keeps tapbacks, with names", () => {
+		const db = createQueryDb(sqlite3, { rows, tapbacks: [[2, 0, "+16043134788", null, "laugh"], [1, 1, null, null, "love"]] });
+		db.setNames([["6043134788", "Ana Lee"]]);
+		expect(db.run("SELECT t.contact_name, m.text, t.reaction FROM tapbacks t JOIN messages m ON m.id = t.message_id ORDER BY m.id").rows).toEqual([[null, "hey, love the plan", "love"], ["Ana Lee", "Love you! love you", "laugh"]]);
 	});
 
 	it("fills in names from contacts", () => {

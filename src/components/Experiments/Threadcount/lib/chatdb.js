@@ -12,6 +12,7 @@
 import { openDatabase, SqliteError } from "./sqlite.js";
 import { handleKey } from "./handles.js";
 import { messageText } from "./messageText.js";
+import { standing, tapWord } from "./tapbacks.js";
 
 // Messages' dates count from 2001-01-01 UTC: in seconds in older databases,
 // nanoseconds since macOS 10.13 / iOS 11.
@@ -183,25 +184,113 @@ export function chatMemberRows({ handleId, chatMembers }) {
 }
 
 /**
- * One-on-one messages with their words, oldest first, for the story and the
- * conversation: the same messages readMessages() gives a handle to.
+ * The tapbacks on each message, as they stand now.
  *
  * @param {ReturnType<typeof openChat>} chat
- * @returns {{ id: number, ms: number, mine: boolean, key: string, text: string | null, media: boolean }[]}
+ * @returns {Map<number, { mine: boolean, hid: number | null, kind: number, emoji: string | null }[]>}  by message ROWID
  */
-export function storyRows({ db, handles, handleIndex, chatMembers, chatOf }) {
-	const out = [];
+export function readTapbacks({ db, handleIndex }) {
+	const sent = [];
+	const rowOf = new Map(); // guid → ROWID
+	const cols = ["rowid", "guid", "date", "is_from_me", "handle_id", "associated_message_type", "associated_message_guid", "associated_message_emoji"];
+	for (const [rowid, guid, date, mine, hid, type, target, emoji] of db.rows("message", cols)) {
+		if (!type) rowOf.set(guid, rowid);
+		else if (type >= 2000 && type < 4000 && target) {
+			const who = mine ? "me" : String(handleIndex.get(hid) ?? "?");
+			sent.push({ ms: appleDateToMs(date) ?? 0, type, target: String(target), who, mine: !!mine, hid: mine ? null : hid, emoji: type % 1000 === 6 ? (emoji ?? null) : null });
+		}
+	}
+	const out = new Map();
+	for (const { guid, mine, hid, kind, emoji } of standing(sent)) {
+		const rowid = rowOf.get(guid);
+		if (rowid === undefined) continue; // on a message this file doesn't have
+		if (!out.has(rowid)) out.set(rowid, []);
+		out.get(rowid).push({ mine, hid, kind, emoji });
+	}
+	return out;
+}
+
+/**
+ * Group chats, each with every chat row Messages keeps for it: one group can
+ * have several (iMessage and SMS, or a new one after a change of phone). Two
+ * rows are one group if they share a group_id, or have both the same people
+ * and the same name (or both no name).
+ *
+ * @param {ReturnType<typeof openChat>} chat
+ * @returns {{ id: number, name: string | null, chats: number[], members: string[] }[]}  members: handle keys
+ */
+export function readGroups({ db, handles, handleIndex, chatMembers }) {
+	const groups = new Set();
+	const by = new Map(); // "id:…" or "people:…" → group
+	for (const [rowid, name, groupId] of db.rows("chat", ["rowid", "display_name", "group_id"])) {
+		const hids = chatMembers.get(rowid);
+		if (!hids || hids.size < 2) continue;
+		const members = new Set([...hids].map((h) => handles[handleIndex.get(h)].key));
+		const signs = [`people:${[...members].sort().join(",")}|${name || ""}`];
+		if (groupId) signs.push(`id:${groupId}`);
+		const group = { id: rowid, name: name || null, chats: [rowid], members };
+		for (const old of new Set(signs.map((s) => by.get(s)).filter(Boolean))) {
+			group.id = Math.min(group.id, old.id);
+			group.name ??= old.name; // the newest row's name, if it has one
+			group.chats.push(...old.chats);
+			for (const m of old.members) group.members.add(m);
+			signs.push(...old.signs);
+			groups.delete(old);
+		}
+		group.signs = signs;
+		for (const s of signs) by.set(s, group);
+		groups.add(group);
+	}
+	return [...groups].map(({ id, name, chats, members }) => ({ id, name, chats, members: [...members] }));
+}
+
+/**
+ * @typedef {{ id: number, ms: number, mine: boolean, key: string | null, text: string | null, media: boolean,
+ *   taps?: { mine: boolean, key: string | null, kind: number, emoji: string | null }[] }} WordRow
+ *   key: one-on-one, the other person; in a group, who sent it (null for you, or if it isn't known)
+ */
+
+/**
+ * Every message with its words and tapbacks, oldest first: one-on-one ones
+ * (the same ones readMessages() gives a handle to), and each group's.
+ *
+ * @param {ReturnType<typeof openChat>} chat
+ * @returns {{ direct: WordRow[], groups: { id: number, name: string | null, members: string[], rows: WordRow[] }[] }}
+ */
+export function wordRows(chat) {
+	const { db, handles, handleIndex, chatMembers, chatOf } = chat;
+	const keyOf = (hid) => handles[handleIndex.get(hid)]?.key ?? null;
+	const taps = readTapbacks(chat);
+	const groups = readGroups(chat).map((g) => ({ ...g, rows: [] }));
+	const groupOf = new Map(groups.flatMap((g) => g.chats.map((c) => [c, g])));
+
+	const direct = [];
 	const cols = ["rowid", "date", "is_from_me", "handle_id", "associated_message_type", "item_type", "text", "attributedBody", "cache_has_attachments"];
 	for (const [rowid, date, mine, hid, assoc, itemType, text, body, attachments] of db.rows("message", cols)) {
 		if (assoc || itemType) continue;
 		const ms = appleDateToMs(date);
 		if (ms === null) continue;
-		const members = chatMembers.get(chatOf.get(rowid));
-		let h;
-		if (members) h = members.size === 1 ? handleIndex.get(members.values().next().value) : undefined;
-		else if (hid) h = handleIndex.get(hid);
-		if (h === undefined) continue;
-		out.push({ id: rowid, ms, mine: !!mine, key: handles[h].key, text: messageText(text, body), media: !!attachments });
+		const chatId = chatOf.get(rowid);
+		const members = chatMembers.get(chatId);
+		const group = groupOf.get(chatId);
+		const key = group ? (mine ? null : keyOf(hid)) : keyOf(members ? members.values().next().value : hid);
+		if (!group && key === null) continue;
+		const row = { id: rowid, ms, mine: !!mine, key, text: messageText(text, body), media: !!attachments };
+		const on = taps.get(rowid);
+		if (on) row.taps = on.map((t) => ({ mine: t.mine, key: t.mine ? null : keyOf(t.hid), kind: t.kind, emoji: t.emoji }));
+		(group ? group.rows : direct).push(row);
 	}
-	return out.sort((a, b) => a.ms - b.ms);
+	const byTime = (a, b) => a.ms - b.ms;
+	for (const g of groups) g.rows.sort(byTime);
+	return {
+		direct: direct.sort(byTime),
+		groups: groups.filter((g) => g.rows.length).map(({ id, name, members, rows }) => ({ id, name, members, rows })),
+	};
+}
+
+/** Rows of Ask's tapbacks table: [message_id, from_me, handle, contact_name, reaction]. */
+export function* tapbackRows(chat) {
+	for (const [rowid, taps] of readTapbacks(chat)) {
+		for (const t of taps) yield [rowid, t.mine ? 1 : 0, t.mine ? null : (chat.handleId.get(t.hid) ?? null), null, tapWord(t)];
+	}
 }

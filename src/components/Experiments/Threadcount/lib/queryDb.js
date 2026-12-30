@@ -64,11 +64,11 @@ export function checkSql(sql) {
 
 /**
  * Build the database. `rows` are queryRows() output; `members` are
- * chatMemberRows() output.
+ * chatMemberRows() output, `tapbacks` tapbackRows().
  *
  * @param {any} sqlite3  from loadSqlite()
  */
-export function createQueryDb(sqlite3, { rows, members = [] }) {
+export function createQueryDb(sqlite3, { rows, members = [], tapbacks = [] }) {
 	const db = new sqlite3.oo1.DB(":memory:", "c");
 	let selected = new Set();
 
@@ -95,11 +95,18 @@ export function createQueryDb(sqlite3, { rows, members = [] }) {
 		} finally {
 			member.finalize();
 		}
+		const tapback = db.prepare("INSERT INTO tapbacks VALUES (?, ?, ?, ?, ?)");
+		try {
+			for (const row of tapbacks) tapback.bind(row).stepReset();
+		} finally {
+			tapback.finalize();
+		}
 	});
 	db.exec(`
 		CREATE INDEX messages_sent_at ON messages (sent_at);
 		CREATE INDEX messages_handle ON messages (handle);
 		CREATE INDEX messages_chat ON messages (chat_id);
+		CREATE INDEX tapbacks_message ON tapbacks (message_id);
 		PRAGMA query_only = 1;
 	`);
 
@@ -124,6 +131,7 @@ export function createQueryDb(sqlite3, { rows, members = [] }) {
 					db.exec(`
 						UPDATE messages SET contact_name = (SELECT name FROM temp.names WHERE key = handle_key(messages.handle));
 						UPDATE chat_members SET contact_name = (SELECT name FROM temp.names WHERE key = handle_key(chat_members.handle));
+						UPDATE tapbacks SET contact_name = (SELECT name FROM temp.names WHERE key = handle_key(tapbacks.handle));
 						DROP TABLE temp.names;
 					`);
 				});

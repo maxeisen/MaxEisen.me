@@ -10,7 +10,7 @@
 
 import * as fmt from "./format.js";
 
-const plural = (n, one, many = `${one}s`) => `${fmt.int(n)} ${n === 1 ? one : many}`;
+export const plural = (n, one, many = `${one}s`) => `${fmt.int(n)} ${n === 1 ? one : many}`;
 const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "am" : "pm"}`;
 const INK = { bg: "#15130f", accent: "#a9bf8c" };
 const FOREST = { bg: "#1f3324", accent: "#b9d99a" };
@@ -21,6 +21,9 @@ const OCHRE = { bg: "#3d2f10", accent: "#edc867" };
 const TONES = {
 	first: FOREST, chapters: NAVY, busiest: RUST, balance: PLUM, reply: OCHRE, laughs: RUST, row: NAVY, hours: INK,
 	words: FOREST, silence: NAVY, streak: OCHRE, love: PLUM, today: FOREST, type: RUST, total: INK, quiz: PLUM,
+	// groupCards.js
+	began: FOREST, peak: RUST, main: NAVY, starter: OCHRE, killer: INK, late: PLUM, comedian: RUST, loved: PLUM,
+	hype: OCHRE, fan: FOREST, hit: NAVY, lurker: INK, all: INK,
 };
 export const toneOf = (id) => TONES[id] ?? INK;
 
@@ -139,7 +142,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 			id: "laughs",
 			kicker: "Who's funnier",
 			big: mine === theirs ? "It's a tie" : mine > theirs ? "You are" : name ? `${name} is` : "They are",
-			line: "Going by every haha, lol and 😂 that came right after a message.",
+			line: "Going by every Haha tapback, and every haha, lol and 😂 right after a message.",
 			versus: versus(mine, theirs),
 		});
 	}

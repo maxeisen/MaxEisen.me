@@ -9,7 +9,7 @@
 //      { type: "ready", count } | { type: "error", message }   (after load)
 //      { type: "result", id, columns, rows, truncated, ms } | { type: "failed", id, message }
 
-import { openChat, queryRows, chatMemberRows, NotMessagesError } from "./chatdb.js";
+import { openChat, queryRows, chatMemberRows, tapbackRows, NotMessagesError } from "./chatdb.js";
 import { loadSqlite, createQueryDb } from "./queryDb.js";
 
 let qdb = null;
@@ -26,7 +26,7 @@ self.onmessage = async ({ data: msg }) => {
 			const chat = openChat(bytes, { wal });
 			stage("Building the tables to ask");
 			qdb?.close();
-			qdb = createQueryDb(sqlite3, { rows: queryRows(chat), members: chatMemberRows(chat) });
+			qdb = createQueryDb(sqlite3, { rows: queryRows(chat), members: chatMemberRows(chat), tapbacks: tapbackRows(chat) });
 			if (msg.names?.length) qdb.setNames(msg.names);
 			self.postMessage({ type: "ready", count: qdb.count });
 		} catch (err) {

@@ -16,7 +16,7 @@
     </svg>
 {:else if card.versus || card.list}
     <dl>
-        {#each card.versus ?? card.list as r, i (r.label)}
+        {#each card.versus ?? card.list as r, i (i)}
             <div class="row">
                 <dt>{r.label}</dt>
                 <dd>{r.text ?? r.value}</dd>

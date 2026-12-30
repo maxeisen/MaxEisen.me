@@ -4,7 +4,7 @@ import { buildStory, words, yourWords, topEmoji, isLaugh, isLove } from "./story
 import { storyCards, span, duoType, chapters } from "./storyCards.js";
 import { makeDemo } from "./demo.js";
 import { wrap } from "./shareImage.js";
-import { openChat, storyRows, readMessages } from "./chatdb.js";
+import { openChat, wordRows, readMessages } from "./chatdb.js";
 import { groupPeople } from "./vcard.js";
 import { sqlite, makeDb, CHAT_SCHEMA, toAppleNs, attributedBody } from "./testDb.js";
 
@@ -135,7 +135,7 @@ describe("buildQuiz", () => {
 	it("asks about both sides evenly, with the right year among the choices", () => {
 		const quiz = buildQuiz(rows, ["a"], () => 0.3);
 		expect(quiz).toHaveLength(ROUNDS);
-		expect(quiz.filter((q) => q.mine)).toHaveLength(ROUNDS / 2);
+		expect(quiz.filter((q) => q.who === -1)).toHaveLength(ROUNDS / 2);
 		const years = quiz.filter((q) => q.kind === "year");
 		expect(years.length).toBeGreaterThan(0);
 		for (const q of years) expect(q.choices).toContain(new Date(q.ms).getFullYear());
@@ -173,7 +173,7 @@ describe("wrap", () => {
 	});
 });
 
-describe.skipIf(!sqlite)("storyRows", () => {
+describe.skipIf(!sqlite)("wordRows", () => {
 	it("reads the words of the one-on-one messages readMessages() counts", () => {
 		const { bytes } = makeDb((db) => {
 			db.exec(CHAT_SCHEMA);
@@ -192,7 +192,8 @@ describe.skipIf(!sqlite)("storyRows", () => {
 			put(4, 1, "Loved “first”", null, 1, at(2024, 1, 4), 0, 2000);
 			put(5, null, "no chat", null, 2, at(2024, 1, 5), 0);
 		});
-		const rows = storyRows(openChat(bytes));
+		const { direct: rows, groups } = wordRows(openChat(bytes));
+		expect(groups).toMatchObject([{ id: 2, name: null, members: ["6045550123", "sam@example.com"], rows: [{ id: 3, key: "sam@example.com", text: "in the group" }] }]);
 		expect(rows.map((r) => [r.key, r.mine, r.text])).toEqual([
 			["6045550123", true, "first"],
 			["6045550123", false, "second"],

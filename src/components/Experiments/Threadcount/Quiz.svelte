@@ -3,8 +3,9 @@
     The messages are real, so it says so before showing the first.
 
     Props
-      rounds       buildQuiz()
-      name         the other person
+      rounds       buildQuiz() or buildGroupQuiz()
+      nameOf       (person) => what to call them; "You" for you
+      intro        whose messages these are
       onagain()    asks for new rounds
       onshare(score, rounds)
     Call open() to start it.
@@ -13,7 +14,7 @@
     import Button from "../../../lib/ui/Button.svelte";
     import * as fmt from "./lib/format.js";
 
-    let { rounds, name, onagain, onshare } = $props();
+    let { rounds, nameOf, intro, onagain, onshare } = $props();
 
     let dialog = $state(null);
     let at = $state(-1); // -1: the introduction
@@ -22,9 +23,8 @@
 
     const round = $derived(rounds[at] ?? null);
     const choices = $derived(
-        !round ? [] : round.kind === "who" ? [{ value: true, label: "You" }, { value: false, label: name }] : round.choices.map((y) => ({ value: y, label: String(y) })),
+        !round ? [] : round.choices.map((c) => ({ value: c, label: round.kind === "who" ? nameOf(c) : String(c) })),
     );
-    const answer = $derived(round?.kind === "who" ? round.mine : round?.year);
 
     export function open() {
         reset();
@@ -38,7 +38,7 @@
     function pick(value) {
         if (guess !== null) return;
         guess = value;
-        if (value === answer) score++;
+        if (value === round.answer) score++;
     }
     function next() {
         at++;
@@ -49,26 +49,26 @@
         reset();
         at = 0;
     }
-    const verdict = $derived(score === rounds.length ? "Flawless." : score >= rounds.length * 0.7 ? "You know this thread well." : score >= rounds.length * 0.4 ? "You two may be merging." : "Were you even there?");
+    const verdict = $derived(score === rounds.length ? "Flawless." : score >= rounds.length * 0.7 ? "You know this thread well." : score >= rounds.length * 0.4 ? "Not bad. Not good." : "Were you even there?");
 </script>
 
 <dialog bind:this={dialog} aria-label="Who said it?">
     {#if at < 0}
         <h3>Who said it?</h3>
-        <p>{rounds.length} real messages between you and {name}. Guess who sent each one.</p>
+        <p>{rounds.length} {intro}. Guess who sent each one.</p>
         <p class="hint">They're picked at random from your whole history, so mind who's looking at the screen.</p>
         <div class="actions"><Button onclick={next}>Start</Button><Button variant="ghost" onclick={() => dialog.close()}>Not now</Button></div>
     {:else if round}
         <p class="hint num">{at + 1} of {rounds.length} · {score} right</p>
-        <h3>{round.kind === "who" ? "Who said it?" : `What year did ${round.mine ? "you" : name} say it?`}</h3>
+        <h3>{round.kind === "who" ? "Who said it?" : `What year did ${nameOf(round.who).replace(/^You$/, "you")} say it?`}</h3>
         <blockquote>{round.text}</blockquote>
         <div class="choices">
-            {#each choices as c (c.label + c.value)}
-                <button type="button" class:right={guess !== null && c.value === answer} class:wrong={guess === c.value && c.value !== answer} disabled={guess !== null} onclick={() => pick(c.value)}>{c.label}</button>
+            {#each choices as c (c.value)}
+                <button type="button" class:right={guess !== null && c.value === round.answer} class:wrong={guess === c.value && c.value !== round.answer} disabled={guess !== null} onclick={() => pick(c.value)}>{c.label}</button>
             {/each}
         </div>
         <p class="result" role="status">
-            {#if guess !== null}{guess === answer ? "Right." : "Nope."} {round.mine ? "You" : name}, {fmt.date(round.ms)}.{/if}
+            {#if guess !== null}{guess === round.answer ? "Right." : "Nope."} {nameOf(round.who)}, {fmt.date(round.ms)}.{/if}
         </p>
         <div class="actions">
             <Button onclick={next} disabled={guess === null}>{at === rounds.length - 1 ? "See your score" : "Next"}</Button>
