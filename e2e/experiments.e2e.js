@@ -83,6 +83,13 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	await page.getByRole("button", { name: "Close" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 
+	// The dialect card is nothing but words, so its picture always has them.
+	await page.getByRole("button", { name: "Share “Your dialect”" }).click();
+	await expect(page.getByRole("button", { name: "Save picture" })).toBeEnabled();
+	await expect(page.getByLabel("Show their name")).toHaveCount(0); // there's no name in it
+	await expect(page.getByLabel("Show words from your messages")).toHaveCount(0);
+	await page.getByRole("button", { name: "Close" }).click();
+
 	// Play it through to the end, which leads on to the quiz.
 	await page.getByRole("button", { name: "Play the story" }).click();
 	const story = page.getByRole("dialog", { name: "Your story" });

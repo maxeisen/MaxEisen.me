@@ -235,7 +235,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 		id: "total",
 		kicker: name ? `You and ${name}` : "The two of you",
 		big: plural(s.total, "message"),
-		line: `Over ${span(s.last - s.first.ms)}.${s.emoji.length ? ` Mostly ${s.emoji.map((e) => e.emoji).join(" ")}` : ""}`,
+		line: `Over ${span(s.last - s.first.ms)}.${s.emoji.length ? ` Top emoji between you: ${s.emoji.map((e) => e.emoji).join(" ")}` : ""}`,
 		bars: s.months.length >= 3 ? { values: s.months, highlight: -1 } : undefined,
 	});
 	const order = Object.keys(TONES);

@@ -2,6 +2,7 @@
     A story card or quiz score as a picture (lib/shareImage.js), in the
     site's modal window. It leaves out names and anything quoted from a
     message until each is ticked, and is previewed before it goes anywhere.
+    A card that's nothing but words (your dialect) always has them.
 
     Props
       cardOf      (withNames) => the card to draw
@@ -22,14 +23,16 @@
     let error = $state("");
 
     const card = $derived(cardOf(withName && !!namesLabel));
-    const hasWords = $derived(!!(card?.quote || card?.chips));
+    // Only offered on a card with a name in it.
+    const hasName = $derived(!!namesLabel && JSON.stringify(cardOf(true)) !== JSON.stringify(cardOf(false)));
+    const isWords = $derived(!!card?.chips);
     const canShare = $derived(!!picture && !!navigator.canShare?.({ files: [picture] }));
 
     // Drawn ahead of the click: browsers only let a share follow one directly.
     $effect(() => {
         if (!card || !canvas) return;
         const drawn = card;
-        const opts = { words: withWords };
+        const opts = { words: withWords || isWords };
         let stale = false;
         picture = null;
         document.fonts.ready.then(() => {
@@ -66,8 +69,8 @@
 <h2 class="modal-title">Share</h2>
 <div class="preview" role="img" aria-label="Preview of the picture"><canvas bind:this={canvas} width={WIDTH} height={HEIGHT}></canvas></div>
 <div class="options">
-    {#if namesLabel}<label><input type="checkbox" bind:checked={withName} onchange={() => onname?.(withName)} /> {namesLabel}</label>{/if}
-    {#if hasWords}<label><input type="checkbox" bind:checked={withWords} /> Show words from your messages</label>{/if}
+    {#if hasName}<label><input type="checkbox" bind:checked={withName} onchange={() => onname?.(withName)} /> {namesLabel}</label>{/if}
+    {#if card?.quote && !isWords}<label><input type="checkbox" bind:checked={withWords} /> Show words from your messages</label>{/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
         {#if canShare}<Button onclick={share}>Share…</Button>{/if}

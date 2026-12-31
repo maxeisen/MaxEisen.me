@@ -29,6 +29,9 @@ describe("keepsakePages", () => {
 	it("leaves out the card about today, and the first messages unless words are wanted", () => {
 		expect(book({ words: true })).toHaveLength(4); // cover, first, opening, total
 		expect(book({ words: false })).toHaveLength(3);
+		const dialect = [...cards, { id: "words", kicker: "w", big: "1", line: "x", chips: ["ugly mug ×4"] }];
+		expect(book({ cards: dialect, words: true })).toHaveLength(5);
+		expect(book({ cards: dialect, words: false })).toHaveLength(3); // it's nothing but words
 	});
 
 	it("writes nothing from a message when words are off", () => {
