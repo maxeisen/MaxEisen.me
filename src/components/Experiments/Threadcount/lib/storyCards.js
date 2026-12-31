@@ -77,7 +77,7 @@ export const quizCard = (score, rounds) => ({ id: "quiz", kicker: "Who said it?"
  * @param {NonNullable<ReturnType<typeof import("./story.js").buildStory>>} s
  * @param {{ name?: string | null, now?: number }} [opts]
  * @returns {{ id: string, kicker: string, big: string, line: string,
- *   quote?: { mine: boolean, text: string }, chips?: string[], bars?: { values: number[], highlight: number },
+ *   quote?: { mine: boolean, text: string }, sent?: { mine: boolean, files: object[] }, chips?: string[], bars?: { values: number[], highlight: number },
  *   messageId?: number, see?: string, versus?: { label: string, value: number, text: string }[], list?: { label: string, value: string }[] }[]}
  */
 export function storyCards(s, { name = null, now = Date.now() } = {}) {
@@ -97,6 +97,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 		line: `${s.first.mine ? "You" : They} sent the first message, ${span(now - s.first.ms)} ago.`,
 		messageId: s.first.id,
 		quote: s.first.text ? { mine: s.first.mine, text: s.first.text } : undefined,
+		sent: s.first.files && { mine: s.first.mine, files: s.first.files },
 	});
 
 	if (s.years.length >= 3) {
@@ -234,7 +235,7 @@ export function storyCards(s, { name = null, now = Date.now() } = {}) {
 		id: "total",
 		kicker: name ? `You and ${name}` : "The two of you",
 		big: plural(s.total, "message"),
-		line: `Over ${span(s.last - s.first.ms)}.${s.emoji.length ? ` Mostly ${s.emoji.map((e) => e.emoji).join(" ")}` : ""}`,
+		line: `Over ${span(s.last - s.first.ms)}.${s.emoji.length ? ` Top emoji between you: ${s.emoji.map((e) => e.emoji).join(" ")}` : ""}`,
 		bars: s.months.length >= 3 ? { values: s.months, highlight: -1 } : undefined,
 	});
 	const order = Object.keys(TONES);

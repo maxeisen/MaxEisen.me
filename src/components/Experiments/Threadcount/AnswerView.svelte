@@ -11,6 +11,7 @@
 -->
 <script>
     import { describe, toTable } from "./lib/answer.js";
+    import Attachments from "./Attachments.svelte";
     import Tapbacks from "./Tapbacks.svelte";
     import * as fmt from "./lib/format.js";
 
@@ -19,7 +20,7 @@
     const PAGE = 20;
     let asTable = $state(false);
     let limit = $state(PAGE);
-    let places = $state.raw(new Map()); // message id → { key } or { group }, and its taps
+    let places = $state.raw(new Map()); // message id → { key } or { group }, and its taps and files
 
     const answer = $derived(describe(result));
     const hasTable = $derived(answer.kind === "messages" || answer.kind === "ranking");
@@ -67,7 +68,8 @@
                     {#if m.group}<span>in {m.group}</span>{/if}
                     {#if m.when}<span>{m.when}</span>{/if}
                 </p>
-                <div class="bubble" class:note={m.text === null}>{m.text ?? "No text, only an attachment"}</div>
+                {#if places.get(m.id)?.files}<Attachments files={places.get(m.id).files} />{/if}
+                {#if m.text !== null || !places.get(m.id)?.files}<div class="bubble" class:note={m.text === null}>{m.text ?? "No text, only an attachment"}</div>{/if}
                 {#if places.get(m.id)?.taps}<Tapbacks taps={places.get(m.id).taps} {labelOf} />{/if}
                 {#if m.extras.length || places.has(m.id)}
                     <p class="meta">

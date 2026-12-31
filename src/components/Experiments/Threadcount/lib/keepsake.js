@@ -15,7 +15,7 @@ const DATED = new Set(["today"]); // cards about the day you look, not the story
  * @returns {((canvas: HTMLCanvasElement, scale?: number) => void)[]}  draws each page
  */
 export function keepsakePages({ title, dates, count, cards, opening = null, words = false }) {
-	const story = cards.filter((c) => !DATED.has(c.id));
+	const story = cards.filter((c) => !DATED.has(c.id) && (words || !c.chips)); // chips are all words: without them the page says nothing
 	const inside = story.map((card) => (canvas, opts) => drawCard(canvas, card, { words, ...opts }));
 	if (words && opening?.messages.length) inside.splice(1, 0, (canvas, opts) => drawOpening(canvas, opening, opts));
 	return [

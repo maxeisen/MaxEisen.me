@@ -28,7 +28,7 @@ describe("og edge function", () => {
 		expect(html).toContain(`<meta property="og:image" content="${cardUrl("Hi, I'm Max.")}"/>`);
 	});
 
-	it.each(["/", "/resume", "/running", "/gallery"])("leaves exactly one of each social tag on %s", async (path) => {
+	it.each(["/", "/resume", "/running", "/gallery", "/threadcount"])("leaves exactly one of each social tag on %s", async (path) => {
 		const html = await render(path);
 		for (const tag of [
 			"og:title", "og:description", "og:url", "og:image", "og:image:width", "og:image:height",
@@ -42,6 +42,13 @@ describe("og edge function", () => {
 	it("titles a route from its own entry", async () => {
 		const html = await render("/resume");
 		expect(html).toContain('<meta name="twitter:title" content="Resume — Max Eisen"/>');
+	});
+
+	it("gives threadcount its own picture", async () => {
+		const html = await render("/threadcount");
+		expect(html).toContain('<meta property="og:image" content="https://maxeisen.me/img/threadcount/share.png"/>');
+		const png = readFileSync(new URL("../public/img/threadcount/share.png", import.meta.url));
+		expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
 	});
 });
 

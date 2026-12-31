@@ -83,7 +83,7 @@ function drawFooter({ ctx, measure }, [left, right]) {
  * @param {ReturnType<typeof import("./storyCards.js").storyCards>[number]} card
  * @param {{ words?: boolean, scale?: number, footer?: [string, string] }} [opts]  footer: left and right
  */
-export function drawCard(canvas, card, { words = false, scale = 1, footer = ["threadcount", "maxeisen.me/experiments/threadcount"] } = {}) {
+export function drawCard(canvas, card, { words = false, scale = 1, footer = ["threadcount", "maxeisen.me/threadcount"] } = {}) {
 	const INK = { ...toneOf(card.id), text: TEXT, soft: SOFT, dim: DIM };
 	const page = begin(canvas, INK.bg, scale);
 	const { ctx, inner, measure, lines } = page;

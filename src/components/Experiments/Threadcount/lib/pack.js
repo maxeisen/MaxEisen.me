@@ -17,7 +17,9 @@ const VERSION = 1;
 export async function pack({ data, direct, groups, cards }) {
 	const keys = new Map(data.handles.map((h, i) => [h.key, i]));
 	const at = (key) => (key === null || key === undefined ? -1 : (keys.get(key) ?? -1));
-	const line = (r) => [r.id, Math.round(r.ms), r.mine ? 1 : 0, at(r.key), r.text, r.media ? 1 : 0, r.service ?? null, ...(r.taps ? [r.taps.map((t) => [t.mine ? 1 : 0, at(t.key), t.kind, t.emoji])] : [])];
+	const line = (r) => [r.id, Math.round(r.ms), r.mine ? 1 : 0, at(r.key), r.text, r.media ? 1 : 0, r.service ?? null, ...(r.taps || r.files ? [(r.taps ?? []).map((t) => [t.mine ? 1 : 0, at(t.key), t.kind, t.emoji])] : []), ...(r.files ? [r.files.map(sent)] : [])];
+	// What each file was. A document's label is its name; a photo's name says nothing.
+	const sent = ({ kind, name }) => (kind === "file" || kind === "audio" ? [kind, name] : [kind]);
 	function* lines() {
 		const { handles, reactions, inGroups } = data;
 		yield { v: VERSION, handles, reactions, inGroups, cards, count: data.date.length, direct: direct.length, groups: groups.map(({ rows, ...g }) => ({ ...g, count: rows.length })) };
@@ -88,10 +90,11 @@ export async function unpack(bytes) {
 			filled += dates.length;
 			return;
 		}
-		const [id, ms, mine, key, text, media, service, taps] = value;
+		const [id, ms, mine, key, text, media, service, taps, files] = value;
 		const keyOf = (i) => (i < 0 ? null : head.handles[i].key);
 		const row = { id, ms, mine: !!mine, key: keyOf(key), text, media: !!media, service };
-		if (taps) row.taps = taps.map(([m, k, kind, emoji]) => ({ mine: !!m, key: keyOf(k), kind, emoji }));
+		if (taps?.length) row.taps = taps.map(([m, k, kind, emoji]) => ({ mine: !!m, key: keyOf(k), kind, emoji }));
+		if (files) row.files = files.map(([kind, name = null]) => ({ kind, name }));
 		next().push(row);
 	}
 

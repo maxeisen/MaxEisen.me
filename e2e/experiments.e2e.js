@@ -37,11 +37,15 @@ test("lipray asks for the password before it can read, and leaves the camera off
 	await expect(page.locator("video")).toHaveCount(0);
 });
 
-test("threadcount is listed and waits for a file, without reading anything", async ({ page }) => {
+test("threadcount has its own address and waits for a file, without reading anything", async ({ page }) => {
 	await page.goto("/experiments");
-	await expect(page.locator('a[href="/experiments/threadcount"]')).toBeVisible();
-	await page.goto("/experiments/threadcount");
-	await expect(page).toHaveTitle("threadcount — Experiments — Max Eisen");
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.locator('a[href*="threadcount"]')).toHaveCount(0); // not linked from anywhere yet
+	await page.goto("/experiments/threadcount?demo"); // its old address
+	await expect(page.getByText(/made-up messages/)).toBeVisible();
+	expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/threadcount?demo");
+	await page.goto("/threadcount");
+	await expect(page).toHaveTitle("threadcount — Max Eisen");
 	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
 	await page.getByRole("tab", { name: "This Mac" }).click();
@@ -52,7 +56,7 @@ test("threadcount is listed and waits for a file, without reading anything", asy
 
 test("threadcount fits a phone", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await expect(page.getByRole("heading", { level: 1, name: "threadcount" })).toBeVisible();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	expect(overflow).toBeLessThanOrEqual(0);
@@ -60,7 +64,7 @@ test("threadcount fits a phone", async ({ page }) => {
 
 test("threadcount's sample tells a story, and its picture leaves the name out until asked", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await page.getByRole("button", { name: "Try it with sample data" }).click();
 	await expect(page.getByText(/made-up messages/)).toBeVisible();
 	await expect(page.getByRole("tab")).toHaveText(["Overview", "People", "Groups"]);
@@ -78,6 +82,13 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 	expect((await download).suggestedFilename()).toBe("threadcount-first.png");
 	await page.getByRole("button", { name: "Close" }).click();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	// The dialect card is nothing but words, so its picture always has them.
+	await page.getByRole("button", { name: "Share “Your dialect”" }).click();
+	await expect(page.getByRole("button", { name: "Save picture" })).toBeEnabled();
+	await expect(page.getByLabel("Show their name")).toHaveCount(0); // there's no name in it
+	await expect(page.getByLabel("Show words from your messages")).toHaveCount(0);
+	await page.getByRole("button", { name: "Close" }).click();
 
 	// Play it through to the end, which leads on to the quiz.
 	await page.getByRole("button", { name: "Play the story" }).click();
@@ -105,7 +116,7 @@ test("threadcount's sample tells a story, and its picture leaves the name out un
 
 test("threadcount shows a whole conversation, holds its place while scrolling, and searches it", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	await page.getByRole("button", { name: "Read the conversation" }).click();
 	const talk = page.getByRole("dialog", { name: /^Conversation with/ });
@@ -142,7 +153,7 @@ test("threadcount shows a whole conversation, holds its place while scrolling, a
 
 test("threadcount gives a group chat its awards, with tapbacks in the conversation", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "Groups" }).click();
 	await page.getByRole("button", { name: "Play the awards" }).click();
 	const awards = page.getByRole("dialog", { name: "Group awards" });
@@ -170,7 +181,7 @@ test("threadcount gives a group chat its awards, with tapbacks in the conversati
 test("threadcount on a phone offers the link and the sample, not a file", async ({ browser }) => {
 	const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", viewport: { width: 390, height: 800 } });
 	const page = await context.newPage();
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
 	await expect(page.getByRole("button", { name: /choose file/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "Try it with sample data" }).click();
@@ -180,7 +191,7 @@ test("threadcount on a phone offers the link and the sample, not a file", async 
 });
 
 test("threadcount opens the message behind a card or a quiz answer, and comes back to the quiz", async ({ page }) => {
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	const card = page.locator(".panel", { hasText: "Where it started" });
 	const quote = await card.locator("blockquote").textContent();
@@ -224,7 +235,7 @@ test("threadcount opens the message behind a card or a quiz answer, and comes ba
 
 test("threadcount makes a keepsake to save", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 800 });
-	await page.goto("/experiments/threadcount?demo");
+	await page.goto("/threadcount?demo");
 	await page.getByRole("tab", { name: "People" }).click();
 	await page.getByRole("button", { name: "Make a keepsake" }).click();
 	const keepsake = page.getByRole("dialog", { name: "Keepsake" });
@@ -266,7 +277,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	const computer = await browser.newContext();
 	const mac = await computer.newPage();
 	await mac.route("**/threadcount-handoff*", server);
-	await mac.goto("/experiments/threadcount");
+	await mac.goto("/threadcount");
 	await mac.locator("input[type=file]").first().setInputFiles({ name: "chat.db", mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
 	await mac.getByRole("button", { name: "Open on my phone" }).click();
 	const code = mac.getByRole("dialog", { name: "Open on my phone" });
@@ -292,7 +303,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await page.goto(secret);
 	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
 	const key = new URL(secret).hash.slice("#phone=".length);
-	expect(await page.evaluate(() => window.seenByAnalytics)).toMatch(/\/experiments\/threadcount$/);
+	expect(await page.evaluate(() => window.seenByAnalytics)).toMatch(/\/threadcount$/);
 	expect(asked.join().replace(secret, "")).not.toContain(key);
 	await expect.poll(() => held.size).toBe(0);
 	await expect(code.getByText("It's on your phone, and gone from our server.")).toBeVisible();
@@ -304,7 +315,7 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await expect(page.getByRole("button", { name: /^Maya Okafor/ })).toBeVisible();
 
 	// And with no code at all.
-	await page.goto("/experiments/threadcount");
+	await page.goto("/threadcount");
 	await page.getByRole("button", { name: /^Maya Okafor/ }).click();
 	await expect(page.getByRole("button", { name: "Play the story" })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -315,4 +326,79 @@ test("threadcount goes from a computer to a phone and stays there, and analytics
 	await expect(page.getByRole("button", { name: "Send myself the link" })).toBeVisible();
 	await computer.close();
 	await phone.close();
+});
+
+test("threadcount shows the photos in a dropped Messages folder", async ({ page }, info) => {
+	const { sqlite, makeDb, CHAT_SCHEMA, toAppleNs } = await import("../src/components/Experiments/Threadcount/lib/testDb.js");
+	const fs = await import("node:fs");
+	test.skip(!sqlite, "needs node:sqlite");
+	const { bytes } = makeDb((db) => {
+		db.exec(CHAT_SCHEMA);
+		db.exec("INSERT INTO handle (ROWID, id, service) VALUES (1, '+14165550101', 'iMessage'), (2, '+14165550102', 'iMessage'), (3, '+14165550103', 'iMessage'); INSERT INTO chat (ROWID, guid, display_name) VALUES (1, 'a', 'Crew'); INSERT INTO chat_handle_join VALUES (1, 1), (1, 2), (1, 3)");
+		const put = (id, text, from, mine, type = 0, target = null) => {
+			db.prepare("INSERT INTO message (ROWID, guid, text, handle_id, date, is_from_me, associated_message_type, associated_message_guid, cache_has_attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, `m${id}`, text, from, toAppleNs(Date.UTC(2026, 0, 1) + id * 60_000), mine, type, target, text ? 0 : 1);
+			db.prepare("INSERT INTO chat_message_join (chat_id, message_id) VALUES (1, ?)").run(id);
+		};
+		put(1, "hello", 1, 0);
+		put(2, null, 0, 1);
+		for (const n of [1, 2, 3]) put(2 + n, "Loved an image", n, 0, 2000, "p:0/m2");
+		put(6, null, 2, 0);
+		put(7, null, 3, 0);
+		put(8, null, 3, 0);
+		const add = db.prepare("INSERT INTO attachment (ROWID, guid, filename, mime_type, transfer_name) VALUES (?, ?, ?, ?, ?)");
+		add.run(1, "1", "~/Library/Messages/Attachments/ab/11/G/IMG_1.png", "image/png", "IMG_1.png");
+		add.run(2, "2", "~/Library/Messages/Attachments/ab/11/G/IMG_2.png", "image/png", "IMG_2.png");
+		add.run(3, "3", "~/Library/Messages/Attachments/ab/11/G/menu.pdf", "application/pdf", "menu.pdf");
+		add.run(4, "4", "~/Library/Messages/Attachments/ab/11/G/IMG_3.HEIC", "image/heic", "IMG_3.HEIC");
+		db.exec("INSERT INTO message_attachment_join VALUES (2, 1), (6, 2), (7, 3), (8, 4)");
+	});
+	const dir = info.outputPath("Messages");
+	fs.mkdirSync(`${dir}/Attachments/ab/11/G`, { recursive: true });
+	fs.writeFileSync(`${dir}/chat.db`, bytes);
+	fs.copyFileSync("public/img/threadcount/share.png", `${dir}/Attachments/ab/11/G/IMG_1.png`);
+	fs.writeFileSync(`${dir}/Attachments/ab/11/G/menu.pdf`, "%PDF-1.4");
+	fs.writeFileSync(`${dir}/Attachments/ab/11/G/IMG_3.HEIC`, "locked", { mode: 0o000 });
+
+	await page.goto("/threadcount");
+	await expect(page.getByRole("heading", { name: "Open your messages" })).toBeVisible();
+	const talk = page.getByRole("dialog", { name: "Conversation with Crew" });
+	const open = async () => {
+		await page.getByRole("tab", { name: "Groups" }).click();
+		await page.getByRole("button", { name: "Read the conversation" }).click();
+	};
+	// The database alone: what each was, and how to see them.
+	await page.locator("input[type=file]").first().setInputFiles(`${dir}/chat.db`);
+	await open();
+	await expect(talk.getByText("Photo", { exact: true })).toHaveCount(3);
+	await expect(talk.getByText("menu.pdf")).toBeVisible();
+	await expect(talk.getByText(/drop the whole Messages folder/)).toBeVisible();
+
+	// The whole folder, dropped as a real one is.
+	const cdp = await page.context().newCDPSession(page);
+	const data = { items: [], files: [dir], dragOperationsMask: 1 };
+	for (const type of ["dragEnter", "dragOver", "drop"]) await cdp.send("Input.dispatchDragEvent", { type, x: 200, y: 200, data });
+	await expect(talk).toBeHidden();
+	await open();
+	const photo = talk.getByRole("button", { name: "Open photo" });
+	await expect(photo).toHaveCount(1);
+	expect(await photo.locator("img").evaluate(async (img) => (await img.decode(), img.naturalWidth))).toBe(1200);
+	await expect(talk.getByText("Not in this folder")).toBeVisible(); // still in iCloud
+	await expect(talk.getByText("Your browser wasn't allowed to read it")).toBeVisible();
+	await expect(talk.getByText(/Full Disk Access/)).toBeVisible();
+	await expect(talk.getByText(/drop the whole Messages folder/)).toHaveCount(0);
+	const download = page.waitForEvent("download");
+	await talk.getByRole("button", { name: "Save menu.pdf" }).click();
+	expect((await download).suggestedFilename()).toBe("menu.pdf");
+
+	await photo.click();
+	const viewer = page.getByRole("dialog", { name: "Photo" });
+	await expect(viewer.getByRole("img", { name: "Photo" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(viewer).toBeHidden();
+	await expect(talk).toBeVisible(); // only the photo closed
+	await talk.getByRole("button", { name: "Close", exact: true }).click();
+
+	// The most-reacted message was that photo; a shared picture leaves it out.
+	const hit = page.getByRole("listitem").filter({ hasText: "The Greatest Hit" });
+	await expect(hit.locator("img")).toBeVisible();
 });

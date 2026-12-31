@@ -10,8 +10,8 @@ const CLUSTER_MS = 5 * 60_000; // messages this close, from one sender, sit toge
  * @param {import("./chatdb.js").WordRow[]} ours
  * @param {{ group?: boolean }} [opts]
  * @returns {{ ids: number[], ms: Float64Array, mine: Uint8Array, media: Uint8Array, texts: (string | null)[],
- *   from: (string | null)[] | null, taps: Map<number, object[]> }}  oldest first
- *   from: who sent each, in a group; taps: by index, only where there are any
+ *   from: (string | null)[] | null, taps: Map<number, object[]>, files: Map<number, object[]> }}  oldest first
+ *   from: who sent each, in a group; taps and files: by index, only where there are any
  */
 export function conversation(ours, { group = false } = {}) {
 	return {
@@ -22,19 +22,20 @@ export function conversation(ours, { group = false } = {}) {
 		texts: ours.map((r) => r.text),
 		from: group ? ours.map((r) => r.key) : null,
 		taps: new Map(ours.flatMap((r, i) => (r.taps?.length ? [[i, r.taps]] : []))),
+		files: new Map(ours.flatMap((r, i) => (r.files ? [[i, r.files]] : []))),
 	};
 }
 
 /**
  * Which conversation each message is in: [id, { key }] with a person,
- * [id, { group }] in a group, plus its taps if it has any. Ids come from a query the user can edit, so one
+ * [id, { group }] in a group, plus its taps and files if it has any. Ids come from a query the user can edit, so one
  * counts only if its text matches.
  */
 export function locate({ direct, groups }, messages) {
 	const wanted = new Map(messages.map((m) => [m.id, m.text ?? null]));
 	const found = [];
 	const is = (r) => wanted.has(r.id) && wanted.get(r.id) === r.text;
-	const add = (r, place) => found.push([r.id, r.taps ? { ...place, taps: r.taps } : place]);
+	const add = (r, place) => found.push([r.id, { ...place, ...(r.taps && { taps: r.taps }), ...(r.files && { files: r.files }) }]);
 	for (const r of direct) if (is(r)) add(r, { key: r.key });
 	for (const g of groups) for (const r of g.rows) if (is(r)) add(r, { group: g.id });
 	return found;
@@ -55,6 +56,7 @@ export function stretch(talk, from, to) {
 			text: talk.texts[i],
 			from: talk.from?.[i] ?? null,
 			taps: talk.taps.get(i) ?? null,
+			files: talk.files.get(i) ?? null,
 			newDay,
 			startsCluster: i === 0 || !joins(i - 1, i),
 			endsCluster: i === talk.ms.length - 1 || !joins(i, i + 1),

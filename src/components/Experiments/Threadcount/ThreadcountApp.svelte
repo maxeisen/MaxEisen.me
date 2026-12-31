@@ -24,6 +24,7 @@
     import { displayHandle } from "./lib/handles.js";
     import { sortFiles, bytesOf } from "./lib/files.js";
     import { dropped, picked } from "./lib/folders.js";
+    import { folder } from "./lib/folder.svelte.js";
     import { contactCards } from "./lib/contactsDb.js";
     import { handleKey } from "./lib/handles.js";
     import Tabs from "../../../lib/ui/Tabs.svelte";
@@ -64,7 +65,7 @@
     let demo = $state(false); // showing made-up messages (lib/demo.js)
     const now = Date.now();
 
-    function read(db, wal, name = db.name) {
+    function read(db, wal, name = db.name, from = null) {
         worker?.terminate();
         worker = new Worker(new URL("./lib/reader.worker.js", import.meta.url), { type: "module" });
         busy = true;
@@ -79,6 +80,8 @@
                     walFile = msg.wal;
                     if (msg.cards) cards = msg.cards;
                     dbName = name;
+                    folder.open = from;
+                    folder.blocked = false;
                 }
                 else error = msg.message;
                 busy = false;
@@ -96,7 +99,7 @@
     }
 
     async function addFiles(list) {
-        const { db, wal, vcards, books } = sortFiles([...list]);
+        const { db, wal, vcards, books, folder: from } = sortFiles([...list]);
         if (demo) startOver(); // real files never mix with made-up ones
         error = "";
         notice = "";
@@ -112,9 +115,9 @@
             }
         }
         if (db) {
-            read(db, wal);
+            read(db, wal, db.name, from);
         } else if (wal && dbFile && wal.name.toLowerCase() === `${dbName.toLowerCase()}-wal`) {
-            read(dbFile, wal, dbName);
+            read(dbFile, wal, dbName, folder.open);
         } else if (!vcards.length && !books.length) {
             error = wal ? "That's only the -wal file. Add chat.db with it." : "Nothing to read there. Choose chat.db, or an iPhone backup's folder.";
         }
@@ -190,6 +193,8 @@
         cards = [];
         dbFile = null;
         walFile = null;
+        folder.open = null;
+        folder.blocked = false;
         busy = false;
         error = "";
         notice = "";
@@ -311,7 +316,7 @@
 
     // --- the conversation -------------------------------------------------------
     const talk = (name, props) =>
-        modal.open(Conversation, { words, name, ...props }, { label: `Conversation with ${name}`, flush: true, styleWindow: { width: "min(46rem, 100%)", height: "60rem" } });
+        modal.open(Conversation, { words, name, canAdd: !demo && !onPhone && !received, ...props }, { label: `Conversation with ${name}`, flush: true, styleWindow: { width: "min(46rem, 100%)", height: "60rem" } });
     function readPerson(i, { id = null, onback = null } = {}) {
         talk(label(i), { keys: grouping.people[i].handles.map(handleKey), id, onback });
     }
@@ -353,7 +358,7 @@
             : [],
     );
 
-    // /experiments/threadcount?demo opens on the sample, for sending to people.
+    // /threadcount?demo opens on the sample, for sending to people.
     if (new URLSearchParams(window.location.search).has("demo")) startDemo();
     else fromComputer();
 </script>
@@ -361,9 +366,8 @@
 <svelte:window ondragover={onDragOver} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondrop={onDrop} />
 
 <main class="tc-page" class:dragging>
-    <p class="crumb"><a href="/experiments">← Experiments</a></p>
     <PageHeader
-        kicker={demo ? "Sample data" : "Experiment"}
+        kicker={demo ? "Sample data" : null}
         title="threadcount"
         subtitle={data
             ? `${fmt.int(ov.total)} ${demo ? "made-up " : ""}messages, ${fmt.date(ov.first)} to ${fmt.date(ov.last)}`
@@ -579,9 +583,6 @@
         gap: var(--space-5);
     }
     .tc-page :global(.page-header) { margin-bottom: 0; }
-    .crumb { margin: 0; font-size: var(--font-xs); }
-    .crumb a { color: var(--text-2); }
-    .crumb a:hover { color: var(--text-strong); }
 
     .hint { margin: 0; font-size: var(--font-xs); line-height: var(--leading); color: var(--text-2); }
     .error { margin: 0; font-size: var(--font-xs); color: var(--tone-bad); }

@@ -106,7 +106,7 @@ describe("the handoff", () => {
 
 	it("keeps the key after the #, where servers don't see it", () => {
 		const url = new URL(linkFor("k".repeat(43), "https://maxeisen.me"));
-		expect(url.pathname + url.search).toBe("/experiments/threadcount");
+		expect(url.pathname + url.search).toBe("/threadcount");
 		expect(url.hash).toBe(`#phone=${"k".repeat(43)}`);
 	});
 });

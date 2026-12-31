@@ -2,6 +2,7 @@
 // where those are kept.
 
 export const MAC_PATH = "~/Library/Messages/chat.db";
+export const MAC_LIBRARY = "~/Library";
 export const MAC_CONTACTS = "~/Library/Application Support/AddressBook";
 export const MAC_BACKUPS = "~/Library/Application Support/MobileSync/Backup";
 /** iTunes from Apple's site, then Apple Devices or iTunes from the Microsoft Store. */
@@ -10,6 +11,9 @@ export const WINDOWS_BACKUPS = ["%APPDATA%\\Apple Computer\\MobileSync\\Backup",
 export const BACKUP_FILE = "3d0d7e5fb2ce288813306e4d4636395e047a3d28";
 /** And its AddressBook.sqlitedb. */
 export const BACKUP_CONTACTS = "31bb7ba8914766d4ba40d6dfb6113c8b614be442";
+
+/** Safari opens Apple's own formats; most other browsers don't. */
+export const isSafari = ({ userAgent }) => /Safari\//.test(userAgent) && !/Chrom|CriOS|FxiOS|Edg|Android/.test(userAgent);
 
 /**
  * @param {{ userAgent: string, maxTouchPoints?: number }} nav

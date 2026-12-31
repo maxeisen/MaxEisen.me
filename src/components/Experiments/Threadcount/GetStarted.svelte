@@ -17,7 +17,7 @@
     import Button from "../../../lib/ui/Button.svelte";
     import Spinner from "../../../lib/ui/Spinner.svelte";
     import Tabs from "../../../lib/ui/Tabs.svelte";
-    import { deviceOf, MAC_PATH, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
+    import { deviceOf, MAC_PATH, MAC_LIBRARY, BACKUP_FILE, MAC_BACKUPS, WINDOWS_BACKUPS } from "./lib/device.js";
 
     let { busy, stage, error, notice, onchoose, ondemo } = $props();
 
@@ -40,7 +40,7 @@
     }
 
     async function sendLink() {
-        const url = `${window.location.origin}/experiments/threadcount`;
+        const url = `${window.location.origin}/threadcount`;
         try {
             if (navigator.share) await navigator.share({ title: "threadcount", url });
             else {
@@ -80,11 +80,13 @@
                 <Button onclick={() => copyAndChoose(MAC_PATH)}>Copy location and choose files</Button>
                 <Button variant="ghost" onclick={ondemo}>Try it with sample data</Button>
             </div>
+            <p class="hint">Want your photos in there too? In Finder, press <kbd>⇧⌘G</kbd>, go to {@render path(MAC_LIBRARY)}, and drag the Messages folder onto this page instead.</p>
             <details>
                 <summary>Didn't work?</summary>
                 <ul>
                     <li>The location is {@render path(MAC_PATH)}</li>
                     <li>If the browser can't read the files, open that folder in Finder, copy both to your Desktop, and drop the copies here.</li>
+                    <li>If photos won't open, turn on your browser in System Settings → Privacy &amp; Security → Full Disk Access, reopen it, and drop the folder again. You can turn it off afterwards.</li>
                     <li>If messages are missing, turn on Messages in iCloud (Messages → Settings → iMessage) and let it sync.</li>
                 </ul>
             </details>

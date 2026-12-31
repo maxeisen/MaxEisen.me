@@ -220,7 +220,7 @@ export function buildStory(rows, keys, { now = Date.now() } = {}) {
 		total: ours.length,
 		sent,
 		received: ours.length - sent,
-		first: { ms: first.ms, mine: first.mine, text: first.text, id: first.id },
+		first: { ms: first.ms, mine: first.mine, text: first.text, id: first.id, files: first.files },
 		last: last.ms,
 		...byMonth(ours),
 		silence: silence && { ...silence, days: Math.floor(silence.ms / DAY_MS) },
